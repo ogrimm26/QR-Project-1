@@ -11,6 +11,7 @@ This catalogue defines the hypothesis suite implemented in the dashboard's **Hyp
 - H15 estimates the change in monthly momentum rank IC in a high-volatility state.
 - Mean-IC and interaction inference uses Newey-West HAC standard errors.
 - The 15 p-values are adjusted together using Benjamini-Hochberg at q=10%.
+- If a hypothesis has no estimable p-value, it remains in the predeclared family as p=1 for the adjustment; its displayed q-value remains missing and its status is insufficient evidence.
 - A hypothesis is **Supported** only when it has at least 24 usable months, the estimated effect has the predeclared sign, and its BH-adjusted q-value is below 10%.
 - **Not supported** means the available sample did not meet that evidence threshold. **Insufficient evidence** means too few usable months or an unestimable statistic. Neither category proves the economic mechanism false.
 
