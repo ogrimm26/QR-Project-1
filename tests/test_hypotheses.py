@@ -2,6 +2,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from qr_project.data import generate_daily_returns, to_monthly_prices
+from qr_project.fundamentals import (
+    build_pit_fundamental_characteristics, generate_synthetic_filings,
+)
+from qr_project.multifactor import build_characteristics, standardize_characteristics
+from qr_project.network import build_network_characteristics
+from qr_project.research import forward_returns
 from qr_project.hypotheses import (
     SIGNAL_SPECS,
     build_hypothesis_features,
@@ -219,3 +226,39 @@ def test_high_volatility_regime_uses_only_past_market_returns():
         base_regime.loc[:dates[35]],
         changed_regime.loc[:dates[35]],
     )
+
+
+def test_full_hypothesis_suite_runs_on_synthetic_research_pipeline():
+    daily = generate_daily_returns(n_assets=30, n_days=252 * 5, seed=73)
+    prices = to_monthly_prices(daily)
+    returns = prices.pct_change(fill_method=None)
+    filings = generate_synthetic_filings(
+        prices, seed=73, revision_probability=0.20
+    )
+    raw = build_characteristics(prices)
+    raw.update(build_pit_fundamental_characteristics(prices, filings))
+    network = build_network_characteristics(
+        returns,
+        raw["momentum_12_1"],
+        window=36,
+        n_neighbors=5,
+        min_observations=24,
+        min_correlation=0.05,
+    )
+    raw.update(network)
+    standardized = standardize_characteristics(raw)
+
+    summary, monthly_ic, regimes, signals = __import__(
+        "qr_project.hypotheses", fromlist=["run_hypothesis_suite"]
+    ).run_hypothesis_suite(
+        prices, returns, forward_returns(prices), standardized, filings,
+        min_months=24, fdr_q=0.10,
+    )
+
+    assert len(summary) == 15
+    assert monthly_ic.shape[1] == 14
+    assert len(regimes) == len(prices)
+    assert "filing_revision_surprise" in signals
+    assert set(summary["Status"]).issubset({
+        "Supported", "Not supported", "Insufficient evidence",
+    })
