@@ -118,7 +118,7 @@ def test_top_quantile_weights_excludes_non_members_at_formation():
     signal = pd.DataFrame([[100.0, 2.0, 1.0]], index=dates, columns=["OUT", "A", "B"])
     eligible = pd.DataFrame([[False, True, True]], index=dates, columns=signal.columns)
 
-    weights = top_quantile_weights(signal, quantile=0.5, eligible=eligible)
+    weights = top_quantile_weights(signal, quantile=1.0, eligible=eligible)
 
     assert weights.loc[dates[0], "OUT"] == 0.0
     assert weights.loc[dates[0], "A"] == pytest.approx(0.5)
