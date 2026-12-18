@@ -40,7 +40,7 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 
 1. Generate deterministic correlated daily returns for a synthetic equity universe.
 2. Convert daily returns into month-end price indices.
-3. Compute the 12–1 signal using returns from t−12 through t−2, skipping the most recently completed month t−1.
+3. Compute 12–1 momentum as P[t−1] / P[t−13] − 1 at formation row t, then apply the signal to the following month's return.
 4. Rank assets and form equal-weighted portfolios.
 5. Align the formation-date signal with the following month's realised return.
 6. Deduct proportional costs using one-way turnover.
@@ -48,7 +48,7 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 
 ## Statistical definitions
 
-- **12–1 momentum:** at formation month t, compound returns from t−12 through t−2. The most recently completed month t−1 is skipped; the signal is applied to month t+1 returns.
+- **12–1 momentum:** at formation row t, use P[t−1] / P[t−13] − 1: a 12-month cumulative return ending one month before the signal date. The backtest applies formation weights to the following month's return.
 - **IC / Rank IC:** cross-sectional Pearson / Spearman correlation between the formation-date signal and next month's asset returns.
 - **HAC test:** Newey–West heteroskedasticity- and autocorrelation-consistent standard errors for the time-series mean of monthly rank IC.
 - **Quantile portfolios:** at each formation date, sort the eligible universe into five groups by signal and calculate equal-weighted next-month returns. Long-short is Q5 minus Q1.
