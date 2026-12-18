@@ -118,7 +118,7 @@ def test_future_filing_revision_cannot_change_earlier_features():
     )
     assert changed["filing_revision_surprise"].loc[
         dates[16], assets[0]
-    ] != base["filing_revision_surprise"].loc[dates[30], assets[0]]
+    ] != base["filing_revision_surprise"].loc[dates[16], assets[0]]
 
 
 def test_hypothesis_evaluator_applies_hac_and_familywise_fdr():
