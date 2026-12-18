@@ -87,3 +87,10 @@ H15 is deliberately a narrow test of momentum IC conditional on lagged market vo
 - Add industry and market-cap neutralised ICs, matched-universe controls, and degree-preserving network placebos.
 - Add block-bootstrap confidence intervals and a persistent experiment registry to account for repeated research iterations.
 - Add portfolio-level net returns and turnover for each hypothesis, not just rank IC.
+
+
+## Portfolio-level translation
+
+H01–H14 are also translated into monthly dollar-neutral long–short portfolios. At each formation date, the expected sign is applied to the signal, the top quantile is held long, and the bottom quantile is held short. The default portfolio has 100% long and 100% short exposure (200% gross, zero net). Formation weights at month t earn the realised return at t+1. The backtest reports gross/net returns, one-way turnover, transaction costs, and exposures. Initial deployment is charged.
+
+This is a first implementability screen, not a complete execution simulation. The cost model is proportional and symmetric; it does not yet include stock-borrow availability or fees, rebates, financing, market impact, liquidity constraints, or capacity. Long–short returns from the synthetic mode are software checks only. The dashboard therefore labels these as research portfolios and does not present them as executable strategies.

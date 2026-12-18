@@ -80,3 +80,89 @@ def backtest(
         "cost": costs,
         "net_return": gross - costs,
     }, index=returns.index)
+
+
+
+def long_short_weights(
+    signal: pd.DataFrame,
+    quantile: float = 0.20,
+    eligible: pd.DataFrame | None = None,
+    gross_exposure: float = 2.0,
+) -> pd.DataFrame:
+    """Form a dollar-neutral, equal-weighted top-minus-bottom portfolio.
+
+    Gross exposure is split equally between the long and short sleeves. The
+    default 2.0 therefore means +100% long and -100% short. Assets with missing
+    signals or false eligibility are excluded; ties are resolved by column
+    order for reproducibility. Dates with too few assets remain uninvested.
+    """
+    if not 0 < quantile <= 0.5:
+        raise ValueError("quantile must lie in (0, 0.5]")
+    if gross_exposure <= 0:
+        raise ValueError("gross_exposure must be positive")
+    if eligible is not None and (
+        not eligible.index.equals(signal.index)
+        or not eligible.columns.equals(signal.columns)
+    ):
+        raise ValueError("eligible must have the same axes as signal")
+
+    weights = pd.DataFrame(0.0, index=signal.index, columns=signal.columns)
+    sleeve_exposure = gross_exposure / 2.0
+    for date, row in signal.iterrows():
+        valid = row.replace([float("inf"), float("-inf")], float("nan")).dropna()
+        if eligible is not None:
+            valid = valid.loc[eligible.loc[date].fillna(False).astype(bool)]
+        count = max(1, int(len(valid) * quantile))
+        if len(valid) < 2 * count:
+            continue
+        ordered = valid.sort_values(kind="mergesort")
+        short_names = ordered.index[:count]
+        long_names = ordered.index[-count:]
+        weights.loc[date, long_names] = sleeve_exposure / count
+        weights.loc[date, short_names] = -sleeve_exposure / count
+    return weights
+
+
+def backtest_long_short(
+    returns: pd.DataFrame,
+    weights: pd.DataFrame,
+    cost_bps: float = 10.0,
+) -> pd.DataFrame:
+    """Backtest signed weights using prior-formation holdings and trading costs.
+
+    Weights are not clipped or renormalised: callers control gross exposure.
+    Turnover is half the L1 change in signed weights, including initial
+    deployment from cash. Costs are charged on this one-way turnover measure.
+    Missing returns on any held long or short position raise an error.
+    """
+    if cost_bps < 0:
+        raise ValueError("cost_bps cannot be negative")
+    if not returns.index.equals(weights.index) or list(returns.columns) != list(weights.columns):
+        raise ValueError("returns and weights must have identical axes")
+
+    target = weights.fillna(0.0).astype(float)
+    held = target.shift(1).fillna(0.0)
+    missing_held_returns = held.ne(0.0) & returns.isna()
+    if missing_held_returns.any().any():
+        date, asset = missing_held_returns.stack()[lambda x: x].index[0]
+        raise ValueError(
+            f"missing return for held asset {asset} at {date}; "
+            "supply an explicit terminal-event treatment or repair the price history"
+        )
+
+    gross = (held * returns).sum(axis=1)
+    formation_turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    # Formation at t determines holdings over t -> t+1, so charge the
+    # rebalance cost in the same period as the newly formed holdings' return.
+    turnover = formation_turnover.shift(1).fillna(0.0)
+    costs = turnover * cost_bps / 10_000.0
+    return pd.DataFrame({
+        "gross_return": gross,
+        "turnover": turnover,
+        "cost": costs,
+        "net_return": gross - costs,
+        "long_exposure": held.clip(lower=0.0).sum(axis=1),
+        "short_exposure": -held.clip(upper=0.0).sum(axis=1),
+        "net_exposure": held.sum(axis=1),
+        "gross_exposure": held.abs().sum(axis=1),
+    }, index=returns.index)
