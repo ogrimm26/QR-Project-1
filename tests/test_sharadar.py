@@ -354,7 +354,6 @@ def test_terminal_events_and_membership_replay_use_permatickers():
         {"date": "2020-03-31", "ticker": "NEW", "action": "historical"},
         {"date": "2020-06-15", "ticker": "OLD", "action": "removed"},
     ])
-    monkeypatch = None
     events = raw_events.copy()
     mapping = sharadar.map_tickers_to_permatickers(["OLD", "NEW"], master)
     events["asset_id"] = events["ticker"].map(mapping)
@@ -372,3 +371,45 @@ def test_terminal_events_and_membership_replay_use_permatickers():
     }])
     terminal = sharadar.apply_terminal_event_mask(eligible, actions)
     assert terminal["PT:201"].tolist() == [True, False]
+
+
+def test_acquisition_consideration_uses_stable_target_and_acquirer_ids():
+    event_date = pd.Timestamp("2020-06-15")
+    month_end = pd.Timestamp("2020-06-30")
+    returns = pd.DataFrame({"PT:301": [-0.2]}, index=[month_end])
+    actions = pd.DataFrame([
+        {"date": event_date, "ticker": "OLD", "asset_id": "PT:301",
+         "action": "acquisitioncash", "value": 3.0, "contraticker": "NEW",
+         "contra_asset_id": "PT:302"},
+        {"date": event_date, "ticker": "OLD", "asset_id": "PT:301",
+         "action": "acquisitionstock", "value": 0.5, "contraticker": "NEW",
+         "contra_asset_id": "PT:302"},
+    ])
+    daily_closes = pd.DataFrame(
+        {"PT:301": [10.0], "PT:302": [20.0]},
+        index=pd.DatetimeIndex([event_date]),
+    )
+
+    result = sharadar.apply_acquisition_consideration(returns, actions, daily_closes)
+
+    assert result.loc[month_end, "PT:301"] == pytest.approx(0.04)
+
+
+def test_corporate_action_fetch_maps_target_and_contra_tickers(monkeypatch):
+    raw = pd.DataFrame([{
+        "date": "2020-06-15", "ticker": "OLD", "action": "acquisitionstock",
+        "value": 0.5, "contraticker": "NEW",
+    }])
+    master = pd.DataFrame([
+        {"table": "SEP", "ticker": "OLD", "permaticker": 401},
+        {"table": "SEP", "ticker": "NEW", "permaticker": 402},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    actions = sharadar.fetch_sharadar_corporate_actions(
+        "2020-01-01", "2020-12-31", api_key="sample",
+        tickers=["OLD"], ticker_master=master,
+    )
+
+    assert actions.loc[0, "asset_id"] == "PT:401"
+    assert actions.loc[0, "contra_asset_id"] == "PT:402"
