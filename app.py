@@ -87,6 +87,7 @@ with st.sidebar:
 
 @st.cache_data(show_spinner=False)
 def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe):
+    universe_mask = None
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
         prices = to_monthly_prices(daily)
