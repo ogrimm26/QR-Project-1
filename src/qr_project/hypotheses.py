@@ -1,7 +1,7 @@
 """Predeclared empirical hypothesis suite for point-in-time equity research.
 
-The suite evaluates 13 cross-sectional return hypotheses and two conditional
-market-structure hypotheses. It reports HAC inference and applies one
+The suite evaluates 14 cross-sectional return hypotheses and one conditional
+market-state hypothesis. It reports HAC inference and applies one
 Benjamini-Hochberg correction across the complete family of tests.
 
 A positive result is evidence consistent with a hypothesis, not proof of a
@@ -87,7 +87,6 @@ def _filing_information_panels(
     frame = frame.dropna(subset=["asset", "fiscal_period_end", "available_date"])
     frame = frame.loc[frame["total_assets"] > 0].copy()
     frame["roa"] = frame["operating_income"] / frame["total_assets"]
-    frame = frame.loc[np.isfinite(frame["roa"])]
 
     for date in dates:
         known = frame.loc[frame["available_date"] <= date]
@@ -108,18 +107,19 @@ def _filing_information_panels(
             output["filing_timeliness"].at[date, asset] = -float(
                 (latest["available_date"] - latest["fiscal_period_end"]).days
             )
-            if len(group) >= 5:
+            roa_group = group.dropna(subset=["roa"])
+            if len(roa_group) >= 5:
                 output["roa_trend"].at[date, asset] = (
-                    float(latest["roa"]) - float(group.iloc[-5]["roa"])
+                    float(roa_group.iloc[-1]["roa"]) - float(roa_group.iloc[-5]["roa"])
                 )
 
             # Compare the latest known vintage with the immediately preceding
             # vintage for each fiscal period. Use the most recently published
             # revision; do not confuse a new quarter with a revision.
             revisions = []
-            for _, period_group in known.loc[known["asset"] == asset].groupby(
-                "fiscal_period_end"
-            ):
+            for _, period_group in known.loc[
+                known["asset"] == asset
+            ].dropna(subset=["roa"]).groupby("fiscal_period_end"):
                 period_group = period_group.sort_values("available_date")
                 if len(period_group) >= 2:
                     revisions.append((
@@ -254,11 +254,9 @@ def evaluate_hypothesis_suite(
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Evaluate 15 predeclared hypotheses with HAC inference and BH correction.
 
-    H01-H13 are mean monthly cross-sectional rank-IC tests.
-    H14 tests whether momentum rank IC weakens in high-volatility states.
-    H15 tests whether cross-sectional factor crowding rises in high-volatility
-    states. Conditional tests use HAC regressions of monthly outcomes on the
-    lagged high-volatility indicator.
+    H01-H14 are mean monthly cross-sectional rank-IC tests.
+    H15 tests whether momentum rank IC weakens in high-volatility states.
+    The factor-crowding time series is returned as a descriptive diagnostic.
     """
     if min_months < 5 or not 0.0 < fdr_q <= 1.0:
         raise ValueError("min_months must be >= 5 and fdr_q must be in (0, 1]")
