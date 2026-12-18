@@ -1,5 +1,6 @@
 """Interactive Streamlit dashboard for the momentum research experiment."""
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -249,7 +250,10 @@ with tab_factor:
 with tab_multi:
     st.subheader("Grouped characteristics + regularised cross-sectional prediction")
     st.caption(
-        "Price-derived Momentum, Reversal and Low-volatility composites feed a "
+        "Point-in-time accounting characteristics join Momentum, Reversal and "
+        "Low-volatility price signals. Ridge, Elastic Net and Fama–MacBeth "
+        "are trained only on earlier formation dates; their target is the "
+        "following month’s cross-sectional return. "
         "rolling ridge model. Each month's forecast is trained only on earlier "
         "formation dates; its target is the following month's cross-sectional return."
     )
@@ -294,7 +298,7 @@ with tab_multi:
         }).dropna()
         if not wealth.empty:
             fig = px.line(
-                (1.0 + wealth).cumprod(), title="Net wealth: baseline versus ridge"
+                (1.0 + wealth).cumprod(), title="Net wealth: baseline versus model comparison"
             )
             fig.update_layout(legend_title_text="", hovermode="x unified")
             st.plotly_chart(fig, use_container_width=True)
