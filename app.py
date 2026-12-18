@@ -19,7 +19,7 @@ from qr_project.multifactor import (
 )
 
 st.set_page_config(
-    page_title="QR Project 1 | Momentum Lab",
+    page_title="QR Project 1 | Multi-factor Lab",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -36,7 +36,7 @@ h1, h2, h3 {letter-spacing: -0.03em;}
 </style>
 """, unsafe_allow_html=True)
 
-st.title("Momentum Research Lab")
+st.title("Multi-factor Research Lab")
 st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  RESEARCH DASHBOARD  /  SYNTHETIC DATA")
 
 with st.sidebar:
@@ -142,7 +142,7 @@ st.caption(
     f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
 )
 
-tab_perf, tab_factor, tab_risk, tab_data = st.tabs(
+tab_perf, tab_factor, tab_multi, tab_risk, tab_data = st.tabs(
     ["Performance", "Factor diagnostics", "Multi-factor lab", "Risk & robustness", "Data"]
 )
 
@@ -299,11 +299,13 @@ with tab_multi:
     st.download_button(
         "Download multi-factor research outputs",
         data=pd.concat(
-            {
-                "model_predictions": predictions.stack(),
-                "model_rank_ic": model_ic,
-                "ridge_coefficients": coefficients.stack(),
-            }, axis=1
+            [
+                predictions.add_prefix("prediction_"),
+                composite_ic.add_prefix("rank_ic_"),
+                coefficients.add_prefix("ridge_beta_"),
+                model_ic.rename("model_rank_ic"),
+            ],
+            axis=1,
         ).to_csv().encode("utf-8"),
         file_name="multi_factor_research.csv",
         mime="text/csv",
