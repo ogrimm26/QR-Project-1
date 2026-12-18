@@ -1,0 +1,83 @@
+import pandas as pd
+import pytest
+
+from qr_project import sharadar
+
+
+def test_sharadar_filings_map_as_reported_vintages(monkeypatch):
+    raw = pd.DataFrame([
+        {
+            "ticker": "ABC", "date": "2022-05-02", "reportperiod": "2022-03-31",
+            "dimension": "ARQ", "equity": 50, "assets": 100, "revenue": 30,
+            "gp": 12, "opinc": 5, "debtc": 10, "debtnc": 20, "sharesbas": 8,
+        },
+        {
+            "ticker": "ABC", "date": "2022-06-01", "reportperiod": "2022-03-31",
+            "dimension": "ARQ", "equity": 55, "assets": 105, "revenue": 32,
+            "gp": 13, "opinc": 6, "debtc": 11, "debtnc": 19, "sharesbas": 8,
+        },
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    result = sharadar.fetch_sharadar_filings(["abc"], api_key="sample")
+
+    assert result["available_date"].tolist() == [
+        pd.Timestamp("2022-05-03"), pd.Timestamp("2022-06-02")
+    ]
+    assert result["revision"].tolist() == [0, 1]
+    assert result.loc[1, "total_debt"] == pytest.approx(30.0)
+    assert result.loc[1, "book_equity"] == pytest.approx(55.0)
+    assert result.loc[0, "fiscal_period_end"] == pd.Timestamp("2022-03-31")
+
+
+def test_sharadar_filings_reject_invalid_dimension():
+    with pytest.raises(ValueError, match="dimension"):
+        sharadar.fetch_sharadar_filings(["ABC"], dimension="MRQ", api_key="sample")
+
+
+def test_sharadar_prices_keep_adjusted_and_unadjusted_series_separate(monkeypatch):
+    raw = pd.DataFrame([
+        {"ticker": "ABC", "date": "2020-01-30", "closeadj": 9.0, "closeunadj": 10.0},
+        {"ticker": "ABC", "date": "2020-01-31", "closeadj": 9.5, "closeunadj": 11.0},
+        {"ticker": "ABC", "date": "2020-02-28", "closeadj": 10.0, "closeunadj": 12.0},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    returns_prices, market_prices = sharadar.fetch_sharadar_monthly_price_panels(
+        ["ABC"], "2020-01-01", "2020-02-29", api_key="sample"
+    )
+
+    assert returns_prices.iloc[0, 0] == pytest.approx(9.5)
+    assert market_prices.iloc[0, 0] == pytest.approx(11.0)
+    assert returns_prices.iloc[1, 0] == pytest.approx(10.0)
+    assert market_prices.iloc[1, 0] == pytest.approx(12.0)
+
+
+def test_sp500_membership_replays_effective_additions_and_removals():
+    events = pd.DataFrame([
+        {"date": "2020-03-31", "ticker": "AAA", "action": "historical"},
+        {"date": "2020-03-31", "ticker": "BBB", "action": "historical"},
+        {"date": "2020-05-01", "ticker": "CCC", "action": "added"},
+        {"date": "2020-06-15", "ticker": "AAA", "action": "removed"},
+        {"date": "2020-06-30", "ticker": "BBB", "action": "historical"},
+        {"date": "2020-06-30", "ticker": "CCC", "action": "historical"},
+    ])
+
+    assert sharadar.sp500_members_as_of(events, "2020-06-01") == {"BBB", "CCC"}
+    assert sharadar.sp500_members_as_of(events, "2020-06-20") == {"BBB", "CCC"}
+    assert sharadar.sp500_members_as_of(events, "2020-06-30") == {"BBB", "CCC"}
+
+
+def test_sp500_membership_requires_a_historical_anchor():
+    events = pd.DataFrame([
+        {"date": "2020-05-01", "ticker": "CCC", "action": "added"}
+    ])
+    with pytest.raises(ValueError, match="No historical S&P 500 snapshot"):
+        sharadar.sp500_members_as_of(events, "2020-06-01")
+
+
+def test_api_key_is_required_unless_passed_or_configured(monkeypatch):
+    monkeypatch.delenv("SHARADAR_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="SHARADAR_API_KEY"):
+        sharadar._api_key(None)
+    assert sharadar._api_key("local-test") == "local-test"
