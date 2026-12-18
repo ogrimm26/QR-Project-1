@@ -4,14 +4,23 @@ import pandas as pd
 
 
 def top_quantile_weights(
-    signal: pd.DataFrame, quantile: float = 0.20
+    signal: pd.DataFrame,
+    quantile: float = 0.20,
+    eligible: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Equal-weight the highest-ranked valid assets at each formation date."""
     if not 0 < quantile <= 1:
         raise ValueError("quantile must lie in (0, 1]")
+    if eligible is not None and (
+        not eligible.index.equals(signal.index)
+        or not eligible.columns.equals(signal.columns)
+    ):
+        raise ValueError("eligible must have the same axes as signal")
     weights = pd.DataFrame(0.0, index=signal.index, columns=signal.columns)
     for date, row in signal.iterrows():
         valid = row.dropna()
+        if eligible is not None:
+            valid = valid.loc[eligible.loc[date].fillna(False).astype(bool)]
         if valid.empty:
             continue
         count = max(1, int(len(valid) * quantile))
@@ -20,9 +29,19 @@ def top_quantile_weights(
     return weights
 
 
-def equal_weight_benchmark(returns: pd.DataFrame) -> pd.DataFrame:
-    """Create monthly equal weights over assets with available returns."""
-    available = returns.notna().astype(float)
+def equal_weight_benchmark(
+    returns: pd.DataFrame, eligible: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Create monthly equal weights over available, eligible assets."""
+    if eligible is not None and (
+        not eligible.index.equals(returns.index)
+        or not eligible.columns.equals(returns.columns)
+    ):
+        raise ValueError("eligible must have the same axes as returns")
+    available = returns.notna()
+    if eligible is not None:
+        available &= eligible.fillna(False).astype(bool)
+    available = available.astype(float)
     totals = available.sum(axis=1).replace(0, float("nan"))
     return available.div(totals, axis=0).fillna(0.0)
 
