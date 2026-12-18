@@ -304,6 +304,7 @@ def fetch_sharadar_monthly_price_panels(
     end: str,
     *,
     api_key: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return dividend-adjusted return prices and unadjusted market prices."""
     symbols = list(dict.fromkeys(
@@ -338,11 +339,17 @@ def fetch_sharadar_monthly_price_panels(
     raw["closeunadj"] = pd.to_numeric(raw["closeunadj"], errors="coerce")
     raw = raw.dropna(subset=["date", "ticker"])
     raw["ticker"] = raw["ticker"].astype(str).str.upper()
+    panel_tickers = symbols
+    panel_column = "ticker"
+    if ticker_master is not None:
+        raw = _mapped_asset_column(raw, ticker_master, "ticker", "asset_id")
+        panel_tickers = list(map_tickers_to_permatickers(symbols, ticker_master).values())
+        panel_column = "asset_id"
     adjusted = raw.pivot_table(
-        index="date", columns="ticker", values="closeadj", aggfunc="last"
+        index="date", columns=panel_column, values="closeadj", aggfunc="last"
     ).sort_index()
     unadjusted = raw.pivot_table(
-        index="date", columns="ticker", values="closeunadj", aggfunc="last"
+        index="date", columns=panel_column, values="closeunadj", aggfunc="last"
     ).sort_index()
 
     def month_end(frame: pd.DataFrame) -> pd.DataFrame:
@@ -357,8 +364,8 @@ def fetch_sharadar_monthly_price_panels(
         pd.Timestamp(end).to_period("M").to_timestamp("M"),
         freq="ME",
     )
-    adjusted_monthly = adjusted_monthly.reindex(index=month_ends, columns=symbols)
-    unadjusted_monthly = unadjusted_monthly.reindex(index=month_ends, columns=symbols)
+    adjusted_monthly = adjusted_monthly.reindex(index=month_ends, columns=panel_tickers)
+    unadjusted_monthly = unadjusted_monthly.reindex(index=month_ends, columns=panel_tickers)
     if adjusted_monthly.notna().sum().sum() == 0:
         raise ValueError("No adjusted prices fall within the requested date range.")
     # Preserve IPO and delisting gaps; do not invent returns by forward-filling.
