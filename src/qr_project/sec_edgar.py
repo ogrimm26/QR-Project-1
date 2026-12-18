@@ -145,7 +145,10 @@ def company_facts_to_filings(
         rows.append({
             "asset": ticker.upper(),
             "fiscal_period_end": pd.Timestamp(end),
-            "available_date": pd.Timestamp(filed),
+            "filing_date": pd.Timestamp(filed),
+            # Filing date has no intraday timestamp; use the next calendar day
+            # to avoid assuming a filing was public before that day's close.
+            "available_date": pd.Timestamp(filed) + pd.Timedelta(days=1),
             "revision": 0,  # assigned chronologically below per fiscal period
             "accession": accession,
             "form": metadata["form"],
@@ -159,7 +162,7 @@ def company_facts_to_filings(
         )
     frame = pd.DataFrame(rows).sort_values(
         ["asset", "fiscal_period_end", "available_date", "accession"]
-    )
+    ).drop_duplicates(["asset", "fiscal_period_end", "available_date"], keep="last")
     frame["revision"] = frame.groupby(["asset", "fiscal_period_end"]).cumcount()
     return frame.reset_index(drop=True)
 
