@@ -380,6 +380,7 @@ def fetch_sharadar_daily_unadjusted_closes(
     end: str,
     *,
     api_key: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Fetch daily unadjusted closes needed to value acquisition consideration."""
     symbols = list(dict.fromkeys(
@@ -409,8 +410,12 @@ def fetch_sharadar_daily_unadjusted_closes(
     prices["ticker"] = prices["ticker"].astype(str).str.upper()
     prices["closeunadj"] = pd.to_numeric(prices["closeunadj"], errors="coerce")
     prices = prices.dropna(subset=["date", "ticker", "closeunadj"])
+    panel_column = "ticker"
+    if ticker_master is not None:
+        prices = _mapped_asset_column(prices, ticker_master, "ticker", "asset_id")
+        panel_column = "asset_id"
     return prices.pivot_table(
-        index="date", columns="ticker", values="closeunadj", aggfunc="last"
+        index="date", columns=panel_column, values="closeunadj", aggfunc="last"
     ).sort_index()
 
 
@@ -499,6 +504,7 @@ def fetch_sharadar_corporate_actions(
     *,
     api_key: str | None = None,
     tickers: list[str] | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Fetch delistings, ticker changes, splits, dividends and merger events."""
     start_date = pd.Timestamp(start).normalize()
@@ -528,6 +534,13 @@ def fetch_sharadar_corporate_actions(
     actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
     actions["ticker"] = actions["ticker"].astype(str).str.upper()
     actions["action"] = actions["action"].astype(str).str.lower()
+    if ticker_master is not None:
+        mapping = _ticker_identity_map(ticker_master)
+        actions["asset_id"] = actions["ticker"].map(mapping)
+        actions["contra_asset_id"] = (
+            actions["contraticker"].astype(str).str.upper().map(mapping)
+            if "contraticker" in actions else pd.NA
+        )
     return actions.sort_values(["date", "ticker", "action"]).reset_index(drop=True)
 
 
