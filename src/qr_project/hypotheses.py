@@ -27,10 +27,11 @@ SIGNAL_SPECS = [
     ("H07", "Peer momentum", "peer_momentum", 1, "Past returns of predictive neighbours forecast own returns."),
     ("H08", "Network centrality discount", "network_in_strength", -1, "Higher return-network in-strength predicts lower returns."),
     ("H09", "Incremental peer momentum", "peer_momentum_residual", 1, "Peer momentum adds information beyond own momentum."),
-    ("H10", "Fundamental revision momentum", "fundamental_revision_momentum", 1, "Improving ROA across filing vintages predicts future returns."),
+    ("H10", "ROA trend", "roa_trend", 1, "Improving profitability across fiscal periods predicts future returns."),
     ("H11", "Filing freshness", "filing_freshness", 1, "More recently disclosed accounting information is more informative."),
     ("H12", "Filing timeliness", "filing_timeliness", 1, "Faster reporting predicts stronger future performance."),
     ("H13", "Price–fundamental confirmation", "price_fundamental_confirmation", 1, "Momentum confirmed by profitability is more informative."),
+    ("H14", "Filing revision surprise", "filing_revision_surprise", 1, "Upward revisions to previously reported profitability predict future returns."),
 ]
 
 
@@ -65,7 +66,7 @@ def _filing_information_panels(
     assets: pd.Index,
     filings: pd.DataFrame,
 ) -> dict[str, pd.DataFrame]:
-    names = ("fundamental_revision_momentum", "filing_freshness", "filing_timeliness")
+    names = ("roa_trend", "filing_revision_surprise", "filing_freshness", "filing_timeliness")
     output = {
         name: pd.DataFrame(np.nan, index=dates, columns=assets)
         for name in names
@@ -108,9 +109,26 @@ def _filing_information_panels(
                 (latest["available_date"] - latest["fiscal_period_end"]).days
             )
             if len(group) >= 5:
-                output["fundamental_revision_momentum"].at[date, asset] = (
+                output["roa_trend"].at[date, asset] = (
                     float(latest["roa"]) - float(group.iloc[-5]["roa"])
                 )
+
+            # Compare the latest known vintage with the immediately preceding
+            # vintage for each fiscal period. Use the most recently published
+            # revision; do not confuse a new quarter with a revision.
+            revisions = []
+            for _, period_group in known.loc[known["asset"] == asset].groupby(
+                "fiscal_period_end"
+            ):
+                period_group = period_group.sort_values("available_date")
+                if len(period_group) >= 2:
+                    revisions.append((
+                        period_group.iloc[-1]["available_date"],
+                        float(period_group.iloc[-1]["roa"] - period_group.iloc[-2]["roa"]),
+                    ))
+            if revisions:
+                revisions.sort(key=lambda item: item[0])
+                output["filing_revision_surprise"].at[date, asset] = revisions[-1][1]
     return output
 
 
@@ -276,7 +294,7 @@ def evaluate_hypothesis_suite(
     interaction = _hac_slope(momentum_ic, high_volatility.astype(float))
     p_values.append(float(interaction["p_value"]))
     rows.append({
-        "ID": "H14", "Hypothesis": "Momentum weakens in high-volatility regimes",
+        "ID": "H15", "Hypothesis": "Momentum weakens in high-volatility regimes",
         "Expected sign": "−", "Effect": float(interaction["effect"]),
         "HAC t-stat": float(interaction["t_stat"]),
         "p-value": float(interaction["p_value"]),
@@ -286,17 +304,6 @@ def evaluate_hypothesis_suite(
     })
 
     crowding = _factor_crowding(signals, realised_returns.index)
-    crowding_test = _hac_slope(crowding, high_volatility.astype(float))
-    p_values.append(float(crowding_test["p_value"]))
-    rows.append({
-        "ID": "H15", "Hypothesis": "Factor crowding rises in high-volatility regimes",
-        "Expected sign": "+", "Effect": float(crowding_test["effect"]),
-        "HAC t-stat": float(crowding_test["t_stat"]),
-        "p-value": float(crowding_test["p_value"]),
-        "Months": int(crowding_test["observations"]), "Test": "Crowding-state interaction",
-        "Rationale": "Tests whether cross-sectional characteristic correlations increase in stressed states.",
-        "_expected": 1,
-    })
 
     q_values = _bh_adjust(p_values)
     for row, q_value in zip(rows, q_values):
