@@ -7,7 +7,11 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from qr_project.backtest import (\n    backtest, backtest_long_short, equal_weight_benchmark,\n    long_short_weights, top_quantile_weights,\n)\nfrom qr_project.data import generate_daily_returns, to_monthly_prices
+from qr_project.backtest import (
+    backtest, backtest_long_short, equal_weight_benchmark,
+    long_short_weights, top_quantile_weights,
+)
+from qr_project.data import generate_daily_returns, to_monthly_prices
 from qr_project.factors import momentum_signal
 from qr_project.metrics import performance_summary
 from qr_project.research import (
