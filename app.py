@@ -57,7 +57,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     weights = top_quantile_weights(signal, quantile=quantile)
     strategy = backtest(returns, weights, cost_bps=cost_bps)
     benchmark_weights = equal_weight_benchmark(returns)
-    benchmark = backtest(returns, benchmark_weights, cost_bps=0)
+    benchmark = backtest(returns, benchmark_weights, cost_bps=cost_bps)
     strategy_active = weights.shift(1).fillna(0.0).sum(axis=1) > 0
     benchmark_active = benchmark_weights.shift(1).fillna(0.0).sum(axis=1) > 0
     strategy["net_return"] = strategy["net_return"].where(strategy_active)
