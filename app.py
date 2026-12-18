@@ -149,6 +149,13 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 tickers, start, end, api_key=sharadar_api_key,
                 ticker_master=ticker_master,
             )
+            covered_assets = int(prices.notna().any(axis=0).sum())
+            if covered_assets < 8:
+                raise ValueError(
+                    "Sharadar returned fewer than eight securities with price coverage. "
+                    "The public sample key only covers its 30 Dow constituents; "
+                    "use a subscribed key for this selected universe."
+                )
             corporate_actions = fetch_sharadar_corporate_actions(
                 start, end, api_key=sharadar_api_key, tickers=tickers,
                 ticker_master=ticker_master,
