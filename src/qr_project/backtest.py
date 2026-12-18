@@ -115,8 +115,8 @@ def long_short_weights(
         valid = row.replace([float("inf"), float("-inf")], float("nan")).dropna()
         if eligible is not None:
             valid = valid.loc[eligible.loc[date].fillna(False).astype(bool)]
-        count = int(len(valid) * quantile)
-        if count < 1 or len(valid) < 2 * count:
+        count = max(1, int(len(valid) * quantile))
+        if len(valid) < 2 * count:
             continue
         ordered = valid.sort_values(kind="mergesort")
         short_names = ordered.index[:count]
