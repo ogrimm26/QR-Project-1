@@ -274,3 +274,17 @@ def test_acquisition_events_exclude_security_from_subsequent_formations():
     result = sharadar.apply_terminal_event_mask(eligible, actions)
 
     assert result["OLD"].tolist() == [True, False, False]
+
+def test_fetch_daily_unadjusted_closes_for_acquisition_valuation(monkeypatch):
+    raw = pd.DataFrame([
+        {"ticker": "OLD", "date": "2020-06-15", "closeunadj": 10.0},
+        {"ticker": "NEW", "date": "2020-06-15", "closeunadj": 20.0},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    closes = sharadar.fetch_sharadar_daily_unadjusted_closes(
+        ["OLD", "NEW"], "2020-01-01", "2020-12-31", api_key="sample"
+    )
+
+    assert closes.loc[pd.Timestamp("2020-06-15"), "OLD"] == pytest.approx(10.0)
+    assert closes.loc[pd.Timestamp("2020-06-15"), "NEW"] == pytest.approx(20.0)
