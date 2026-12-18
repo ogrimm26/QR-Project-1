@@ -47,7 +47,8 @@ def test_transaction_costs_reflect_turnover():
     returns = pd.DataFrame(0.0, index=dates, columns=["A", "B"])
     weights = pd.DataFrame([[1.0, 0.0], [0.0, 1.0]], index=dates, columns=["A", "B"])
     result = backtest(returns, weights, cost_bps=20.0)
-    assert result.loc[dates[0], "cost"] == pytest.approx(0.0002)
+    assert result.loc[dates[0], "turnover"] == pytest.approx(0.5)
+    assert result.loc[dates[0], "cost"] == pytest.approx(0.001)
     assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
     assert result.loc[dates[1], "cost"] == pytest.approx(0.002)
 
