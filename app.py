@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from qr_project.backtest import backtest, equal_weight_benchmark, top_quantile_weights
+from qr_project.backtest import (\n    backtest, backtest_long_short, equal_weight_benchmark,\n    long_short_weights, top_quantile_weights,\n)
 from qr_project.data import generate_daily_returns, to_monthly_prices
 from qr_project.factors import momentum_signal
 from qr_project.metrics import performance_summary
@@ -20,7 +20,7 @@ from qr_project.multifactor import (
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
 from qr_project.network import build_network_characteristics
-from qr_project.hypotheses import run_hypothesis_suite
+from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
@@ -268,11 +268,28 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         returns if universe_mask is None else returns.where(universe_mask)
     )
     (
-        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
+        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,\n        hypothesis_portfolios,
     ) = run_hypothesis_suite(
         prices, hypothesis_returns, realised, standardized, filings,
         min_months=24, fdr_q=0.10,
     )
+    hypothesis_portfolios = {}
+    for code, label, signal_key, expected_sign, _ in SIGNAL_SPECS:
+        oriented_signal = hypothesis_signals[signal_key] * expected_sign
+        portfolio_weights = long_short_weights(
+            oriented_signal, quantile=quantile, eligible=universe_mask,
+            gross_exposure=2.0,
+        )
+        portfolio = backtest_long_short(
+            returns, portfolio_weights, cost_bps=cost_bps,
+        )
+        held_active = (
+            portfolio_weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
+        )
+        portfolio["net_return"] = portfolio["net_return"].where(held_active)
+        portfolio["gross_return"] = portfolio["gross_return"].where(held_active)
+        hypothesis_portfolios[code] = portfolio
+
     composites = composite_factor_scores(standardized)
     model_predictions, model_coefficients = walk_forward_model_comparison(
         standardized, realised, train_window=60, min_train_months=24,
@@ -698,6 +715,59 @@ with tab_hypothesis:
             "This is a conditional hypothesis. Its estimated effect and HAC "
             "inference are shown in the hypothesis table."
         )
+
+    st.subheader("Cost-aware long–short portfolios")
+    st.caption(
+        "Each cross-sectional hypothesis is translated into a dollar-neutral "
+        "portfolio: long the top signal quantile and short the bottom quantile. "
+        "The expected sign is applied before sorting. Gross exposure is 200% "
+        "(100% long, 100% short); weights formed at t earn returns from t+1. "
+        "Turnover costs use half the L1 change in signed weights. Short borrow, "
+        "market impact, financing, and capacity are not yet modelled."
+    )
+    portfolio_rows = []
+    for code, label, _, _, _ in SIGNAL_SPECS:
+        frame = hypothesis_portfolios[code]
+        sample = frame["net_return"].dropna()
+        stats = performance_summary(sample) if len(sample) >= 2 else {}
+        portfolio_rows.append({
+            "Hypothesis": f"{code} · {label}",
+            "CAGR": stats.get("CAGR", np.nan),
+            "Sharpe": stats.get("Sharpe Ratio", np.nan),
+            "Max drawdown": stats.get("Maximum Drawdown", np.nan),
+            "Mean monthly net return": sample.mean() if len(sample) else np.nan,
+            "Mean one-way turnover": frame.loc[frame["net_return"].notna(), "turnover"].mean(),
+            "Months": len(sample),
+        })
+    portfolio_table = pd.DataFrame(portfolio_rows).set_index("Hypothesis")
+    st.dataframe(
+        portfolio_table.style.format({
+            "CAGR": "{:.2%}", "Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}", "Mean monthly net return": "{:.2%}",
+            "Mean one-way turnover": "{:.1%}",
+        }),
+        use_container_width=True,
+    )
+    if selected_code in hypothesis_portfolios:
+        selected_portfolio = hypothesis_portfolios[selected_code]["net_return"].dropna()
+        if len(selected_portfolio):
+            fig = px.line(
+                (1.0 + selected_portfolio).cumprod(),
+                title=f"{selected_code}: net long–short wealth (100% long / 100% short)",
+            )
+            fig.update_layout(yaxis_title="Growth of 1 unit of NAV")
+            st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download hypothesis portfolio returns",
+        data=pd.concat({
+            code: frame[["gross_return", "net_return", "turnover", "cost",
+                         "long_exposure", "short_exposure", "net_exposure",
+                         "gross_exposure"]]
+            for code, frame in hypothesis_portfolios.items()
+        }, axis=1).to_csv().encode("utf-8"),
+        file_name="hypothesis_long_short_portfolios.csv",
+        mime="text/csv",
+    )
 
     st.subheader("Market state and factor crowding")
     regime_left, regime_right = st.columns(2)
