@@ -100,19 +100,27 @@ def _filing_information_panels(
         for asset, group in vintage.groupby("asset"):
             if asset not in assets:
                 continue
-            group = group.sort_values("fiscal_period_end")
-            latest = group.iloc[-1]
+            known_asset = known.loc[known["asset"] == asset]
+            latest_filing = known_asset.sort_values("available_date").iloc[-1]
             output["filing_freshness"].at[date, asset] = -float(
-                (date - latest["available_date"]).days
+                (date - latest_filing["available_date"]).days
             )
             output["filing_timeliness"].at[date, asset] = -float(
-                (latest["available_date"] - latest["fiscal_period_end"]).days
+                (latest_filing["available_date"] - latest_filing["fiscal_period_end"]).days
             )
+
+            group = group.sort_values("fiscal_period_end")
             roa_group = group.dropna(subset=["roa"])
             if len(roa_group) >= 5:
-                output["roa_trend"].at[date, asset] = (
-                    float(roa_group.iloc[-1]["roa"]) - float(roa_group.iloc[-5]["roa"])
-                )
+                latest_roa = roa_group.iloc[-1]
+                prior_roa = roa_group.iloc[-5]
+                period_gap = (
+                    latest_roa["fiscal_period_end"] - prior_roa["fiscal_period_end"]
+                ).days
+                if 330 <= period_gap <= 400:
+                    output["roa_trend"].at[date, asset] = (
+                        float(latest_roa["roa"]) - float(prior_roa["roa"])
+                    )
 
             # Compare the latest known vintage with the immediately preceding
             # vintage for each fiscal period. Use the most recently published
