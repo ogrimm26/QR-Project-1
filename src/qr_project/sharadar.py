@@ -381,7 +381,7 @@ def fetch_sp500_membership_events(
         raise ValueError("start must not be after end")
     # Include the prior quarter-end snapshot needed to anchor event replay.
     anchor_start = start_date - pd.Timedelta(days=100)
-    return _fetch_table(
+    events = _fetch_table(
         "sp500",
         api_key=api_key,
         params={
@@ -391,6 +391,15 @@ def fetch_sp500_membership_events(
             "sort": "date.asc",
         },
     )
+    required = {"date", "ticker", "action"}
+    missing = required.difference(events.columns)
+    if missing or events.empty:
+        raise ValueError(
+            "Sharadar returned no usable S&P 500 membership history."
+            if events.empty else
+            f"S&P 500 membership response missing columns: {sorted(missing)}"
+        )
+    return events
 
 
 def sp500_members_as_of(
@@ -476,7 +485,9 @@ def fetch_sp500_universe_history(
         dates.max().date().isoformat(),
         api_key=api_key,
     )
+    tickers = events["ticker"].dropna().astype(str).str.upper().unique()
+    mask = sp500_membership_mask(dates, tickers, events)
     return {
-        date: sp500_members_as_of(events, date)
+        date: set(mask.columns[mask.loc[date]])
         for date in dates
     }
