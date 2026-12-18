@@ -18,7 +18,12 @@ API_BASE = "https://api.sharadar.com/v1.0/data"
 SAMPLE_API_KEY = "test-api-key"
 PAGE_SIZE = 10_000
 TICKER_BATCH_SIZE = 50
-TERMINAL_ACTIONS = {"delisted", "regulatorydelisting", "bankruptcyliquidation"}
+TERMINAL_ACTIONS = {
+    "delisted", "regulatorydelisting", "voluntarydelisting",
+    "bankruptcyliquidation", "acquisitionby", "acquisitioncash",
+    "acquisitionstock", "acquisitionelectcash", "acquisitionelectstock",
+    "mergerto",
+}
 
 
 def _ticker_batches(tickers: list[str], size: int = TICKER_BATCH_SIZE):
@@ -277,6 +282,122 @@ def fetch_sharadar_monthly_price_panels(
 
 
 
+
+def fetch_sharadar_daily_unadjusted_closes(
+    tickers: list[str],
+    start: str,
+    end: str,
+    *,
+    api_key: str | None = None,
+) -> pd.DataFrame:
+    """Fetch daily unadjusted closes needed to value acquisition consideration."""
+    symbols = list(dict.fromkeys(
+        str(t).strip().upper() for t in tickers if str(t).strip()
+    ))
+    if not symbols:
+        return pd.DataFrame()
+    frames = []
+    for batch in _ticker_batches(symbols):
+        raw = _fetch_table(
+            "stocks",
+            api_key=api_key,
+            params={
+                "ticker": ",".join(batch),
+                "from": start,
+                "to": end,
+                "fields": "ticker,date,closeunadj",
+                "sort": "date.asc",
+            },
+        )
+        if not raw.empty:
+            frames.append(raw)
+    if not frames:
+        return pd.DataFrame()
+    prices = pd.concat(frames, ignore_index=True).drop_duplicates()
+    prices["date"] = pd.to_datetime(prices["date"], errors="coerce")
+    prices["ticker"] = prices["ticker"].astype(str).str.upper()
+    prices["closeunadj"] = pd.to_numeric(prices["closeunadj"], errors="coerce")
+    prices = prices.dropna(subset=["date", "ticker", "closeunadj"])
+    return prices.pivot_table(
+        index="date", columns="ticker", values="closeunadj", aggfunc="last"
+    ).sort_index()
+
+
+def apply_acquisition_consideration(
+    returns: pd.DataFrame,
+    corporate_actions: pd.DataFrame,
+    daily_closes: pd.DataFrame,
+) -> pd.DataFrame:
+    """Replace target's last-trade close with documented cash/stock consideration.
+
+    Cash is USD per target share. Stock consideration is a ratio of acquirer
+    shares per target share, valued at the acquirer's unadjusted close on the
+    target's last trade date. When both are supplied, the components are added.
+    """
+    required = {"date", "ticker", "action", "value", "contraticker"}
+    if corporate_actions.empty:
+        return returns.copy()
+    missing = required.difference(corporate_actions.columns)
+    if missing:
+        raise ValueError(f"corporate_actions missing columns: {sorted(missing)}")
+    if daily_closes is None or daily_closes.empty:
+        raise ValueError("daily unadjusted closes are required for acquisition consideration")
+
+    actions = corporate_actions.copy()
+    actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
+    actions["ticker"] = actions["ticker"].astype(str).str.upper()
+    actions["action"] = actions["action"].astype(str).str.lower()
+    actions["value"] = pd.to_numeric(actions["value"], errors="coerce")
+    final_terms = actions.loc[
+        actions["action"].isin(["acquisitioncash", "acquisitionstock"])
+    ]
+    for (ticker, event_date), group in final_terms.groupby(["ticker", "date"]):
+        if pd.isna(event_date) or ticker not in returns.columns:
+            continue
+        target_price = (
+            daily_closes.at[event_date, ticker]
+            if event_date in daily_closes.index and ticker in daily_closes.columns
+            else float("nan")
+        )
+        if pd.isna(target_price) or target_price <= 0:
+            raise ValueError(
+                f"missing target unadjusted close for {ticker} on acquisition date {event_date.date()}"
+            )
+        cash = group.loc[
+            group["action"] == "acquisitioncash", "value"
+        ].sum(min_count=1)
+        cash = 0.0 if pd.isna(cash) else float(cash)
+        stock_proceeds = 0.0
+        stock_rows = group.loc[group["action"] == "acquisitionstock"]
+        for row in stock_rows.itertuples(index=False):
+            acquirer = str(row.contraticker).upper()
+            if (
+                pd.isna(row.value)
+                or event_date not in daily_closes.index
+                or acquirer not in daily_closes.columns
+            ):
+                raise ValueError(
+                    f"missing acquisition-stock ratio or acquirer price for {ticker} -> {acquirer}"
+                )
+            acquirer_price = daily_closes.at[event_date, acquirer]
+            if pd.isna(acquirer_price) or acquirer_price <= 0:
+                raise ValueError(
+                    f"missing acquirer unadjusted close for {acquirer} on {event_date.date()}"
+                )
+            stock_proceeds += float(row.value) * float(acquirer_price)
+        proceeds = cash + stock_proceeds
+        month_end = event_date.to_period("M").to_timestamp("M")
+        if month_end not in returns.index or pd.isna(returns.at[month_end, ticker]):
+            raise ValueError(
+                f"missing last-trade monthly return for acquired security {ticker} in {month_end.date()}"
+            )
+        returns.loc[month_end, ticker] = (
+            (1.0 + returns.loc[month_end, ticker]) * proceeds / target_price - 1.0
+        )
+    return returns
+
+
+
 def fetch_sharadar_corporate_actions(
     start: str,
     end: str,
@@ -319,12 +440,12 @@ def fetch_sharadar_corporate_actions(
 def apply_last_trade_liquidation(
     returns: pd.DataFrame, corporate_actions: pd.DataFrame
 ) -> pd.DataFrame:
-    """Treat a terminally delisted security as cash after its last-trade month.
+    """Treat a terminal security event as cash after its last-trade month.
 
-    Sharadar's delisted action date is the last trade date. Its value field is
-    final market capitalisation, not a per-share recovery or delisting return.
     The observable return through the last monthly close is retained; subsequent
-    missing returns become zero (cash) rather than an invented price path.
+    missing returns become zero (cash). For acquisitions, call
+    apply_acquisition_consideration first to replace the last-trade close with
+    final cash/stock terms when available.
     """
     required = {"date", "ticker", "action"}
     if corporate_actions.empty:
