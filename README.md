@@ -1,6 +1,6 @@
 # QR Project 1 — Multi-factor Research Lab
 
-A reproducible quantitative research mini-project with an interactive Streamlit dashboard. It starts with a cost-aware momentum strategy, then extends it into grouped cross-sectional characteristics and a leakage-safe, walk-forward ridge model on a synthetic equity universe.
+A reproducible quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from a synthetic point-in-time filing panel, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
 
 ## Launch the dashboard
 
@@ -25,13 +25,13 @@ The hosted app will update when changes are pushed to the selected branch. Hosti
 
 ## Research question
 
-How much cross-sectional predictive information is contained in grouped price characteristics, and does a regularised walk-forward model improve on a simple 12–1 momentum baseline after transaction costs?
+Do point-in-time accounting characteristics add cross-sectional predictive information beyond price signals, and how do regularised forecasts compare with rolling Fama–MacBeth estimates out of sample?
 
 ## Dashboard
 
 - **Performance:** compounded wealth, drawdowns, CAGR, volatility, Sharpe, max drawdown, and full/in-sample/out-of-sample comparisons.
 - **Factor diagnostics:** Pearson information coefficient, Spearman rank IC, Newey–West/HAC mean-IC inference, quantile portfolio returns, and long-short spread.
-- **Multi-factor lab:** momentum, reversal and low-volatility composites; characteristic correlations; rolling ridge coefficients; rank IC; predicted-score quintile returns; and a net-of-cost comparison against the momentum baseline. The ridge model is refit using only strictly prior formation dates.
+- **Multi-factor lab:** point-in-time book-to-market, gross profitability, asset growth, return on assets and leverage; momentum, reversal and low-volatility price signals; factor correlations; Ridge, Elastic Net and rolling Fama–MacBeth model comparison; cross-sectional OOS R², rank IC, predicted-score quintile returns, coefficient paths and net-of-cost portfolios. The filing audit shows reporting lags, revision frequency and signal availability.
 - **Risk & robustness:** rolling Sharpe, turnover, and transaction-cost sensitivity.
 - **Data:** latest factor scores and CSV downloads for returns, diagnostics, and summary metrics.
 
@@ -45,14 +45,19 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 4. Rank assets and form equal-weighted portfolios.
 5. Align the formation-date signal with the following month's realised return.
 6. Deduct proportional costs using one-way turnover.
-7. Build 12–1 and 6–1 momentum, one-month reversal, and trailing low-volatility characteristics using lagged data.
-8. Standardise each characteristic cross-sectionally and aggregate related signals into Momentum, Reversal, and Low-volatility groups.
-9. Refit an L2-regularised cross-sectional return model on a rolling 60-month window, requiring 24 prior usable months. At formation date t, only labels from dates s < t enter training.
-10. Evaluate factor IC, predicted-score quantiles, coefficients, and net portfolio returns alongside the original momentum baseline.
+7. Generate quarterly synthetic financial statements with 35–75 calendar-day initial reporting lags and occasional later revisions.
+8. At each monthly formation date, select only filing vintages whose publication date is no later than that date. Derive book-to-market, gross profitability, asset growth, return on assets and leverage.
+9. Combine accounting characteristics with lagged price signals and standardise each characteristic cross-sectionally.
+10. Refit Ridge and Elastic Net models on a rolling 60-month window. Estimate Fama–MacBeth characteristic payoffs by running a cross-sectional OLS each prior month and averaging the slopes over the same window. All models require 24 prior usable months.
+11. Compare rank IC, cross-sectional out-of-sample R², predicted-score quintiles, coefficients and net portfolio returns on identical forecast dates.
 
 ## Statistical definitions
 
 - **12–1 momentum:** at formation row t, use P[t−1] / P[t−13] − 1: a 12-month cumulative return ending one month before the signal date. The backtest applies formation weights to the following month's return.
+- **Point-in-time filing:** each fiscal-period observation is represented by its latest vintage with `available_date` no later than the formation date. A later revision can affect future signals, never earlier ones.
+- **Fundamental characteristics:** book-to-market = book equity / market capitalisation; gross profitability = gross profit / total assets; asset growth = negative year-over-year total-asset growth; ROA = operating income / total assets; leverage = negative total debt / total assets.
+- **Fama–MacBeth:** estimate cross-sectional OLS slopes separately for each training month, then average those slopes over the rolling training window to forecast the next cross section.
+- **Cross-sectional OOS R²:** one minus pooled squared forecast errors divided by the pooled squared demeaned returns, using the date-specific cross-sectional mean as the zero-information benchmark.
 - **IC / Rank IC:** cross-sectional Pearson / Spearman correlation between the formation-date signal and next month's asset returns.
 - **HAC test:** Newey–West heteroskedasticity- and autocorrelation-consistent standard errors for the time-series mean of monthly rank IC.
 - **Quantile portfolios:** at each formation date, sort the eligible universe into five groups by signal and calculate equal-weighted next-month returns. Long-short is Q5 minus Q1.
@@ -66,7 +71,8 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 - `src/qr_project/backtest.py` — portfolio construction and costs
 - `src/qr_project/metrics.py` — performance statistics
 - `src/qr_project/research.py` — IC, quantile portfolios, HAC inference, drawdowns
-- `src/qr_project/multifactor.py` — lagged characteristics, grouped signals, walk-forward ridge forecasts
+- `src/qr_project/multifactor.py` — lagged price signals, Ridge/Elastic Net/Fama–MacBeth walk-forward forecasts, OOS R²
+- `src/qr_project/fundamentals.py` — synthetic filings, publication lags, revision vintages, point-in-time accounting signals
 - `src/qr_project/run_experiment.py` — command-line experiment and CSV output
 - `tests/` — unit and invariant tests
 
@@ -76,7 +82,7 @@ Run the tests with:
 
 ## Important limitations
 
-The universe is synthetic and has heterogeneous expected returns and volatilities. Its results are not evidence of a real-world trading edge. The multi-factor extension uses price-derived characteristics only; it does not include accounting fundamentals, point-in-time filings, or a true liquidity measure. It omits market impact, borrow costs, liquidity constraints, delistings, corporate actions, and point-in-time universe membership. The ridge model is walk-forward in time, but its hyperparameters are fixed rather than tuned in a nested validation loop.
+The universe and filings are synthetic. Reporting lags and revisions demonstrate point-in-time mechanics but are not calibrated to any market, issuer population or regulatory regime. Results are not evidence of a real-world trading edge. The project does not include real filing identifiers, filing amendments, restatement taxonomies, delistings, corporate actions, market impact, borrow costs, liquidity constraints or point-in-time universe membership. Model hyperparameters are fixed rather than selected in a nested validation loop; the model comparison is a research baseline, not a production forecast.
 
 
 ## Research inspiration
@@ -89,3 +95,12 @@ The implementation is motivated by recent empirical asset-pricing work:
 - **Economic aggregation of return signals in global markets** (Journal of Empirical Finance, 2025): grouping related signals into economically interpretable composites. [DOI: 10.1016/j.jempfin.2025.101663](https://doi.org/10.1016/j.jempfin.2025.101663)
 
 This project adapts the research direction into a compact, reproducible teaching/research implementation. It does not reproduce the papers' datasets, factor definitions, or reported empirical results.
+
+
+### Additional research references
+
+- Han, He, Rapach and Zhou (2024), **Cross-sectional expected returns: new Fama–MacBeth regressions in the era of machine learning**, *Review of Finance*. The paper develops regularised Fama–MacBeth forecasts, predictor selection and forecast combination for large characteristic panels. [DOI: 10.1093/rof/rfae027](https://doi.org/10.1093/rof/rfae027)
+- Lyle, Siano and Yohn (2026 revision), **Re-Adjusted Financial Statement Data: Challenges and Implications for Empirical Research**. Using point-in-time Compustat snapshots, the authors document substantial historical revisions and show that data vintages can materially change accounting-anomaly inferences. [SSRN 5107985](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5107985)
+- **Anomaly Time** (2024), *Journal of Finance*. Uses first-public-release dates to study how anomaly signals should be timed relative to information releases. [DOI: 10.1111/jofi.13372](https://doi.org/10.1111/jofi.13372)
+
+The synthetic implementation borrows the methodological concerns, not the papers' data or empirical findings.
