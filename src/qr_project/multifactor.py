@@ -140,3 +140,141 @@ def ridge_walk_forward_predictions(
         coefficients.loc[dates[current]] = beta
 
     return predictions, coefficients
+
+
+def walk_forward_model_comparison(
+    standardized: dict[str, pd.DataFrame],
+    forward_returns: pd.DataFrame,
+    train_window: int = 60,
+    min_train_months: int = 24,
+    ridge_alpha: float = 10.0,
+    elastic_alpha: float = 0.0005,
+    elastic_l1_ratio: float = 0.5,
+) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
+    """Compare Ridge, Elastic Net, and rolling Fama-MacBeth forecasts.
+
+    All methods use the same strictly-prior rolling training window and the
+    same complete-case monthly cross sections. Fama-MacBeth averages the
+    month-by-month OLS characteristic slopes over the training window.
+    """
+    from sklearn.linear_model import ElasticNet
+
+    if not standardized:
+        raise ValueError("at least one characteristic is required")
+    if train_window < 1 or min_train_months < 2 or min_train_months > train_window:
+        raise ValueError("invalid training-window configuration")
+    if ridge_alpha < 0 or elastic_alpha < 0:
+        raise ValueError("regularisation strengths cannot be negative")
+    if not 0.0 <= elastic_l1_ratio <= 1.0:
+        raise ValueError("elastic_l1_ratio must be between zero and one")
+
+    names = list(standardized)
+    first = standardized[names[0]]
+    if not first.index.equals(forward_returns.index) or not first.columns.equals(
+        forward_returns.columns
+    ):
+        raise ValueError("features and forward_returns must have identical axes")
+    for frame in standardized.values():
+        if not frame.index.equals(first.index) or not frame.columns.equals(first.columns):
+            raise ValueError("all characteristics must have identical axes")
+
+    dates, assets = first.index, first.columns
+    model_names = ("Ridge", "Elastic Net", "Fama-MacBeth")
+    predictions = {
+        name: pd.DataFrame(np.nan, index=dates, columns=assets)
+        for name in model_names
+    }
+    coefficients = {
+        name: pd.DataFrame(np.nan, index=dates, columns=names)
+        for name in model_names
+    }
+
+    for current in range(len(dates)):
+        start = max(0, current - train_window)
+        x_blocks, y_blocks, fm_betas, fm_intercepts = [], [], [], []
+
+        for past in range(start, current):
+            date = dates[past]
+            x_frame = pd.concat(
+                [standardized[name].loc[date].rename(name) for name in names],
+                axis=1,
+            )
+            y = forward_returns.loc[date].rename("target")
+            sample = x_frame.join(y).replace([np.inf, -np.inf], np.nan).dropna()
+            if len(sample) < max(3, len(names) + 1):
+                continue
+
+            x_values = sample[names].to_numpy(dtype=float)
+            y_values = sample["target"].to_numpy(dtype=float)
+            y_demeaned = y_values - y_values.mean()
+            x_blocks.append(x_values)
+            y_blocks.append(y_demeaned)
+
+            design = np.column_stack([np.ones(len(x_values)), x_values])
+            fm_beta = np.linalg.lstsq(design, y_demeaned, rcond=None)[0]
+            fm_intercepts.append(float(fm_beta[0]))
+            fm_betas.append(fm_beta[1:])
+
+        if len(x_blocks) < min_train_months:
+            continue
+
+        x_train = np.vstack(x_blocks)
+        y_train = np.concatenate(y_blocks)
+        gram = x_train.T @ x_train
+        ridge_beta = np.linalg.solve(
+            gram + ridge_alpha * np.eye(len(names)), x_train.T @ y_train
+        )
+        elastic = ElasticNet(
+            alpha=elastic_alpha,
+            l1_ratio=elastic_l1_ratio,
+            fit_intercept=False,
+            max_iter=20_000,
+            tol=1e-6,
+        )
+        elastic.fit(x_train, y_train)
+        fm_beta = np.mean(np.vstack(fm_betas), axis=0)
+        fm_intercept = float(np.mean(fm_intercepts))
+
+        current_x = pd.concat(
+            [standardized[name].loc[dates[current]].rename(name) for name in names],
+            axis=1,
+        )
+        valid = current_x.replace([np.inf, -np.inf], np.nan).notna().all(axis=1)
+        if not valid.any():
+            continue
+        x_current = current_x.loc[valid, names].to_numpy(dtype=float)
+
+        beta_by_model = {
+            "Ridge": ridge_beta,
+            "Elastic Net": elastic.coef_,
+            "Fama-MacBeth": fm_beta,
+        }
+        for model_name, beta in beta_by_model.items():
+            intercept = fm_intercept if model_name == "Fama-MacBeth" else 0.0
+            predictions[model_name].loc[dates[current], valid] = (
+                intercept + x_current @ beta
+            )
+            coefficients[model_name].loc[dates[current]] = beta
+
+    return predictions, coefficients
+
+
+def cross_sectional_oos_r2(
+    predictions: pd.DataFrame, realised_returns: pd.DataFrame
+) -> float:
+    """Pooled OOS R² versus the date-specific cross-sectional mean benchmark."""
+    if not predictions.index.equals(realised_returns.index) or not predictions.columns.equals(
+        realised_returns.columns
+    ):
+        raise ValueError("predictions and realised_returns must have identical axes")
+    actual = realised_returns.sub(realised_returns.mean(axis=1), axis=0)
+    pair = pd.concat(
+        {"prediction": predictions.stack(), "actual": actual.stack()}, axis=1
+    ).dropna()
+    if pair.empty:
+        return float("nan")
+    denominator = float(np.square(pair["actual"]).sum())
+    if denominator <= 0:
+        return float("nan")
+    numerator = float(np.square(pair["actual"] - pair["prediction"]).sum())
+    return 1.0 - numerator / denominator
