@@ -313,14 +313,18 @@ def _factor_crowding(
 
 def _bh_adjust(p_values: list[float]) -> list[float]:
     p = np.asarray(p_values, dtype=float)
-    q = np.full(len(p), np.nan)
-    valid = np.flatnonzero(np.isfinite(p))
-    if not len(valid):
-        return q.tolist()
-    order = valid[np.argsort(p[valid])]
-    ranked = p[order] * len(valid) / np.arange(1, len(valid) + 1)
+    valid = np.isfinite(p)
+    if not valid.any():
+        return np.full(len(p), np.nan).tolist()
+
+    # Keep the predeclared family size fixed: unavailable tests count as p=1
+    # for adjustment, while their displayed q-value remains missing.
+    safe_p = np.where(valid, p, 1.0)
+    order = np.argsort(safe_p)
+    ranked = safe_p[order] * len(p) / np.arange(1, len(p) + 1)
     adjusted = np.minimum.accumulate(ranked[::-1])[::-1]
-    q[order] = np.minimum(adjusted, 1.0)
+    q = np.minimum(adjusted, 1.0)
+    q[~valid] = np.nan
     return q.tolist()
 
 
