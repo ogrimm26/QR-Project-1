@@ -1,6 +1,6 @@
 # QR Project 1 — Multi-factor Research Lab
 
-A reproducible quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from a synthetic point-in-time filing panel, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
+A quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from either reproducible synthetic filings or a real-data path using SEC EDGAR and adjusted market prices, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
 
 ## Launch the dashboard
 
