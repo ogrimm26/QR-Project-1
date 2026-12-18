@@ -23,6 +23,9 @@ from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
+from qr_project.sharadar import (
+    fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
+)
 
 st.set_page_config(
     page_title="QR Project 1 | Multi-factor Lab",
@@ -47,9 +50,14 @@ st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHE
 
 with st.sidebar:
     st.header("Experiment controls")
-    data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices"])
+    data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices", "Sharadar (point-in-time)"])
     tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, GOOGL, XOM, WMT, COST, META, NVDA, TSLA", disabled=data_source == "Synthetic")
-    sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source == "Synthetic", help="Example: QRResearch your.name@example.com")
+    sharadar_api_key = st.text_input(
+        "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
+        type="password", disabled=data_source != "Sharadar (point-in-time)",
+        help="The public test key is limited to 30 Dow constituents and five years. Set SHARADAR_API_KEY for subscribed coverage.",
+    )
+    sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source != "SEC EDGAR + market prices", help="Example: QRResearch your.name@example.com")
     n_assets = st.slider("Universe size", 10, 100, 30, 5)
     years = st.slider("History (years)", 5, 20, 10)
     lookback = st.slider("Momentum lookback (months)", 3, 18, 12)
@@ -60,11 +68,13 @@ with st.sidebar:
     st.divider()
     if data_source == "Synthetic":
         st.caption("Synthetic mode is reproducible and requires no external data access.")
-    else:
+    elif data_source == "SEC EDGAR + market prices":
         st.caption("SEC filings + adjusted market prices. US issuers only; set a descriptive SEC User-Agent with your contact email.")
+    else:
+        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe.")
 
 @st.cache_data(show_spinner=False)
-def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent):
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key):
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
         prices = to_monthly_prices(daily)
@@ -78,8 +88,16 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
         end = (pd.Timestamp.today().normalize() + pd.Timedelta(days=1)).date().isoformat()
         start = (pd.Timestamp.today().normalize() - pd.DateOffset(years=int(years))).date().isoformat()
-        prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
-        filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
+        if data_source == "Sharadar (point-in-time)":
+            prices, market_prices = fetch_sharadar_monthly_price_panels(
+                tickers, start, end, api_key=sharadar_api_key
+            )
+            filings = fetch_sharadar_filings(
+                tickers, api_key=sharadar_api_key, dimension="ARQ"
+            )
+        else:
+            prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
+            filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
     returns = prices.pct_change()
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
@@ -177,7 +195,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
-) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent)
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key)
 
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
