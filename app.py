@@ -48,7 +48,7 @@ h1, h2, h3 {letter-spacing: -0.03em;}
 """, unsafe_allow_html=True)
 
 st.title("Multi-factor Research Lab")
-st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHETIC + SEC DATA")
+st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHETIC + SEC + SHARADAR DATA")
 
 with st.sidebar:
     st.header("Experiment controls")
