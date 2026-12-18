@@ -252,6 +252,40 @@ def fetch_sharadar_monthly_price_panels(
     return adjusted_monthly, unadjusted_monthly
 
 
+
+def fetch_sharadar_corporate_actions(
+    start: str,
+    end: str,
+    *,
+    api_key: str | None = None,
+    tickers: list[str] | None = None,
+) -> pd.DataFrame:
+    """Fetch delistings, ticker changes, splits, dividends and merger events."""
+    start_date = pd.Timestamp(start).normalize()
+    end_date = pd.Timestamp(end).normalize()
+    if start_date > end_date:
+        raise ValueError("start must not be after end")
+    params = {
+        "from": start_date.date().isoformat(),
+        "to": end_date.date().isoformat(),
+        "fields": "date,ticker,action,value,contraticker",
+        "sort": "date.asc",
+    }
+    if tickers:
+        symbols = list(dict.fromkeys(
+            str(t).strip().upper() for t in tickers if str(t).strip()
+        ))
+        if symbols:
+            params["ticker"] = ",".join(symbols)
+    actions = _fetch_table("actions", api_key=api_key, params=params)
+    if actions.empty:
+        return actions
+    actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
+    actions["ticker"] = actions["ticker"].astype(str).str.upper()
+    actions["action"] = actions["action"].astype(str).str.lower()
+    return actions.sort_values(["date", "ticker", "action"]).reset_index(drop=True)
+
+
 def fetch_sp500_membership_events(
     start: str,
     end: str,
