@@ -19,6 +19,8 @@ from qr_project.multifactor import (
     build_characteristics, composite_factor_scores, standardize_characteristics,
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
+from qr_project.network import build_network_characteristics
+from qr_project.hypotheses import run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
@@ -244,12 +246,33 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
+    network_returns = (
+        returns if universe_mask is None else returns.where(universe_mask)
+    )
+    network_characteristics = build_network_characteristics(
+        network_returns,
+        raw_characteristics["momentum_12_1"],
+        window=36,
+        n_neighbors=5,
+        min_observations=24,
+        min_correlation=0.05,
+    )
+    raw_characteristics.update(network_characteristics)
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
             for name, frame in raw_characteristics.items()
         }
     standardized = standardize_characteristics(raw_characteristics)
+    hypothesis_returns = (
+        returns if universe_mask is None else returns.where(universe_mask)
+    )
+    (
+        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
+    ) = run_hypothesis_suite(
+        prices, hypothesis_returns, realised, standardized, filings,
+        min_months=24, fdr_q=0.10,
+    )
     composites = composite_factor_scores(standardized)
     model_predictions, model_coefficients = walk_forward_model_comparison(
         standardized, realised, train_window=60, min_train_months=24,
@@ -313,6 +336,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         model_ic, model_quantiles, model_backtest, filings,
         fundamental_characteristics, model_predictions, model_coefficients,
         model_ics, model_backtests, model_oos_r2,
+        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
     )
 
 (
@@ -321,6 +345,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
+    hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 momentum = combined["Momentum (net)"]
@@ -345,8 +370,8 @@ st.caption(
     f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
 )
 
-tab_perf, tab_factor, tab_multi, tab_risk, tab_data = st.tabs(
-    ["Performance", "Factor diagnostics", "Multi-factor lab", "Risk & robustness", "Data"]
+tab_perf, tab_factor, tab_multi, tab_hypothesis, tab_risk, tab_data = st.tabs(
+    ["Performance", "Factor diagnostics", "Multi-factor lab", "Hypothesis lab", "Risk & robustness", "Data"]
 )
 
 with tab_perf:
@@ -467,6 +492,39 @@ with tab_multi:
             fig.update_layout(legend_title_text="", hovermode="x unified")
             st.plotly_chart(fig, use_container_width=True)
 
+    st.subheader("Information-diffusion network")
+    st.caption(
+        "A directed graph links source stocks whose past returns historically "
+        "lead another stock's returns. Peer momentum aggregates neighbours' "
+        "own 12–1 momentum using only edges estimated from earlier observations. "
+        "This is a predictive network, not a causal graph."
+    )
+    network_ic = pd.DataFrame({
+        name: information_coefficients(standardized[name], realised)["Rank IC"]
+        for name in ("peer_momentum", "network_in_strength")
+    })
+    n1, n2, n3 = st.columns(3)
+    peer_ic = network_ic["peer_momentum"].dropna()
+    n1.metric(
+        "Peer-momentum mean rank IC",
+        f"{peer_ic.mean():.3f}" if not peer_ic.empty else "N/A",
+    )
+    n2.metric(
+        "Peer-momentum HAC t-stat",
+        f"{hac_mean_test(peer_ic)['t_stat']:.2f}" if len(peer_ic) >= 5 else "N/A",
+    )
+    n3.metric(
+        "Network feature months",
+        f"{int(network_ic.notna().any(axis=1).sum())}",
+    )
+    fig = px.line(
+        network_ic, x=network_ic.index, y=network_ic.columns,
+        title="Information-diffusion network: monthly rank IC",
+    )
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(legend_title_text="", hovermode="x unified")
+    st.plotly_chart(fig, use_container_width=True)
+
     st.subheader("Cross-sectional factor structure")
     corr = pd.concat(
         {name: frame.stack() for name, frame in standardized.items()}, axis=1
@@ -574,6 +632,126 @@ with tab_multi:
         "All models use a 60-month rolling window and at least 24 prior usable "
         "months. Ridge alpha=10; Elastic Net alpha=0.0005 and L1 ratio=0.5; "
         "Fama–MacBeth averages prior monthly OLS slopes."
+    )
+
+with tab_hypothesis:
+    st.subheader("Predeclared empirical hypothesis suite")
+    if data_source == "Synthetic":
+        st.warning(
+            "Synthetic data is used to validate the research pipeline. "
+            "Its hypothesis results are not empirical evidence about equity markets."
+        )
+    st.caption(
+        "Fifteen hypotheses spanning classic factor effects, accounting information, "
+        "network diffusion, and conditional market states. Mean rank-IC tests use "
+        "Newey–West HAC inference; p-values are adjusted together using "
+        "Benjamini–Hochberg at a 10% false-discovery-rate threshold. "
+        "Supported means evidence consistent with the predeclared sign, not causality."
+    )
+    supported_count = int((hypothesis_summary["Status"] == "Supported").sum())
+    rejected_count = int((hypothesis_summary["Status"] == "Not supported").sum())
+    insufficient_count = int(
+        (hypothesis_summary["Status"] == "Insufficient evidence").sum()
+    )
+    h1, h2, h3, h4 = st.columns(4)
+    h1.metric("Hypotheses", len(hypothesis_summary))
+    h2.metric("Supported", supported_count)
+    h3.metric("Not supported", rejected_count)
+    h4.metric("Insufficient evidence", insufficient_count)
+
+    st.dataframe(
+        hypothesis_summary.style.format({
+            "Effect": "{:.3f}", "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}", "q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    st.caption(
+        "The expected sign is specified before evaluation. H01–H14 test mean "
+        "monthly cross-sectional rank IC. H15 estimates the change in momentum "
+        "rank IC in high-volatility months. A result is labelled insufficient "
+        "when fewer than 24 usable months are available."
+    )
+
+    st.subheader("Hypothesis time series")
+    hypothesis_labels = {
+        row["Hypothesis"]: code
+        for code, row in hypothesis_summary.iterrows()
+    }
+    selected_hypothesis = st.selectbox(
+        "Select a hypothesis",
+        list(hypothesis_labels),
+        index=0,
+    )
+    selected_code = hypothesis_labels[selected_hypothesis]
+    if selected_code in hypothesis_ic:
+        selected_ic = hypothesis_ic[selected_code].rename("Monthly rank IC")
+        fig = px.line(
+            x=selected_ic.index, y=selected_ic.values,
+            title=f"{selected_code}: {selected_hypothesis}",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(yaxis_title="Spearman rank IC", xaxis_title="")
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info(
+            "This is a conditional hypothesis. Its estimated effect and HAC "
+            "inference are shown in the hypothesis table."
+        )
+
+    st.subheader("Market state and factor crowding")
+    regime_left, regime_right = st.columns(2)
+    with regime_left:
+        fig = px.line(
+            hypothesis_regimes,
+            x=hypothesis_regimes.index,
+            y="factor_crowding",
+            title="Cross-sectional factor crowding",
+        )
+        fig.update_layout(yaxis_title="Mean absolute factor correlation")
+        st.plotly_chart(fig, use_container_width=True)
+    with regime_right:
+        regime_display = hypothesis_regimes.copy()
+        regime_display["Regime"] = np.select(
+            [
+                regime_display["high_volatility"].eq(True),
+                regime_display["high_volatility"].eq(False),
+            ],
+            ["High volatility", "Normal volatility"],
+            default="Insufficient history",
+        )
+        regime_counts = regime_display.groupby("Regime").size().reset_index(name="Months")
+        fig = px.bar(
+            regime_counts, x="Regime", y="Months",
+            title="Lagged market-volatility regime coverage",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.download_button(
+        "Download hypothesis results",
+        data=hypothesis_summary.to_csv().encode("utf-8"),
+        file_name="hypothesis_results.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download monthly hypothesis diagnostics",
+        data=hypothesis_ic.join(hypothesis_regimes).to_csv().encode("utf-8"),
+        file_name="hypothesis_monthly_diagnostics.csv",
+        mime="text/csv",
+    )
+
+    st.subheader("Research connections")
+    st.markdown(
+        "- **Supply-chain information diffusion:** [Duan & Larkin (2025)](https://doi.org/10.1016/j.jempfin.2025.101581) and [Yu, Hu & Zhong (2024)](https://doi.org/10.1016/j.irfa.2024.103223).\\n"
+        "- **Text-derived firm relationships:** [Zhang et al. (2026)](https://doi.org/10.1016/j.bar.2024.101446) and [Jin (2024)](https://doi.org/10.1016/j.jcorpfin.2023.102525).\\n"
+        "- **Disclosure timing and information quality:** [Brooks et al. (2024)](https://doi.org/10.1002/jcaf.22665) and [Siano (2025)](https://doi.org/10.1287/mnsc.2024.05417).\\n"
+        "- **Factor timing after costs:** [Schwarz (2025)](https://doi.org/10.1016/j.jempfin.2024.101560)."
+    )
+    st.caption(
+        "These papers motivate the tests; the dashboard does not reproduce their "
+        "data or reported results. Textual-network and LLM-disclosure hypotheses "
+        "are research extensions because the current data pipeline does not yet "
+        "ingest historical 10-K/10-Q text."
     )
 
 with tab_risk:
