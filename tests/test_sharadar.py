@@ -292,9 +292,9 @@ def test_fetch_daily_unadjusted_closes_for_acquisition_valuation(monkeypatch):
 
 def test_permaticker_mapping_is_stable_and_filters_to_sep():
     master = pd.DataFrame([
-        {"table": "SEP", "ticker": "ABC", "permaticker": 101, "category": "Domestic Common Stock"},
-        {"table": "SEP", "ticker": "XYZ", "permaticker": 102, "category": "Domestic Common Stock Secondary Class"},
-        {"table": "SEP", "ticker": "ADR", "permaticker": 103, "category": "ADR Common Stock Primary Class"},
+        {"table": "stocks", "ticker": "ABC", "permaticker": 101, "category": "Domestic Common Stock"},
+        {"table": "stocks", "ticker": "XYZ", "permaticker": 102, "category": "Domestic Common Stock Secondary Class"},
+        {"table": "stocks", "ticker": "ADR", "permaticker": 103, "category": "ADR Common Stock Primary Class"},
         {"table": "SFP", "ticker": "ETF", "permaticker": 104, "category": "ETF"},
     ])
 
@@ -312,7 +312,7 @@ def test_sharadar_price_panels_use_permaticker_columns(monkeypatch):
         {"ticker": "ABC", "date": "2020-02-28", "closeadj": 10.0, "closeunadj": 11.0},
     ])
     master = pd.DataFrame([
-        {"table": "SEP", "ticker": "ABC", "permaticker": 101},
+        {"table": "stocks", "ticker": "ABC", "permaticker": 101},
     ])
     monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
 
@@ -333,7 +333,7 @@ def test_sharadar_filings_use_permaticker_assets(monkeypatch):
         "gp": 12, "opinc": 5, "debtc": 10, "debtnc": 20, "sharesbas": 8,
     }])
     master = pd.DataFrame([
-        {"table": "SEP", "ticker": "ABC", "permaticker": 101},
+        {"table": "stocks", "ticker": "ABC", "permaticker": 101},
     ])
     monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
 
@@ -346,8 +346,8 @@ def test_sharadar_filings_use_permaticker_assets(monkeypatch):
 
 def test_terminal_events_and_membership_replay_use_permatickers():
     master = pd.DataFrame([
-        {"table": "SEP", "ticker": "OLD", "permaticker": 201},
-        {"table": "SEP", "ticker": "NEW", "permaticker": 202},
+        {"table": "stocks", "ticker": "OLD", "permaticker": 201},
+        {"table": "stocks", "ticker": "NEW", "permaticker": 202},
     ])
     raw_events = pd.DataFrame([
         {"date": "2020-03-31", "ticker": "OLD", "action": "historical"},
@@ -401,8 +401,8 @@ def test_corporate_action_fetch_maps_target_and_contra_tickers(monkeypatch):
         "value": 0.5, "contraticker": "NEW",
     }])
     master = pd.DataFrame([
-        {"table": "SEP", "ticker": "OLD", "permaticker": 401},
-        {"table": "SEP", "ticker": "NEW", "permaticker": 402},
+        {"table": "stocks", "ticker": "OLD", "permaticker": 401},
+        {"table": "stocks", "ticker": "NEW", "permaticker": 402},
     ])
     monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
 
