@@ -364,10 +364,12 @@ def apply_acquisition_consideration(
             raise ValueError(
                 f"missing target unadjusted close for {ticker} on acquisition date {event_date.date()}"
             )
-        cash = group.loc[
-            group["action"] == "acquisitioncash", "value"
-        ].sum(min_count=1)
-        cash = 0.0 if pd.isna(cash) else float(cash)
+        cash_rows = group.loc[group["action"] == "acquisitioncash", "value"]
+        if cash_rows.notna().sum() != len(cash_rows):
+            raise ValueError(
+                f"missing final cash consideration for acquired security {ticker}"
+            )
+        cash = float(cash_rows.sum()) if not cash_rows.empty else 0.0
         stock_proceeds = 0.0
         stock_rows = group.loc[group["action"] == "acquisitionstock"]
         for row in stock_rows.itertuples(index=False):
