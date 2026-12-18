@@ -177,7 +177,9 @@ def _latest_known_vintages(
 
 
 def build_pit_fundamental_characteristics(
-    prices: pd.DataFrame, filings: pd.DataFrame
+    prices: pd.DataFrame,
+    filings: pd.DataFrame,
+    market_prices: pd.DataFrame | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Build monthly accounting signals from the latest vintage known at t.
 
@@ -187,6 +189,9 @@ def build_pit_fundamental_characteristics(
     if prices.empty or not prices.index.is_monotonic_increasing:
         raise ValueError("prices must have a non-empty increasing date index")
     filings = validate_filings(filings, required_assets=list(prices.columns))
+    market_prices = prices if market_prices is None else market_prices
+    if not market_prices.index.equals(prices.index) or not market_prices.columns.equals(prices.columns):
+        raise ValueError("market_prices must have the same axes as prices")
 
     output = {
         name: pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
@@ -206,7 +211,7 @@ def build_pit_fundamental_characteristics(
             if asset_filings is None or asset_filings.empty:
                 continue
             latest = asset_filings.iloc[-1]
-            market_cap = prices.loc[date, asset] * latest["shares_outstanding"]
+            market_cap = market_prices.loc[date, asset] * latest["shares_outstanding"]
             if market_cap > 0:
                 output["book_to_market"].loc[date, asset] = (
                     latest["book_equity"] / market_cap
