@@ -80,12 +80,17 @@ def test_network_characteristics_are_point_in_time():
 def test_network_characteristics_have_expected_shape_and_lag():
     rng = np.random.default_rng(23)
     dates = pd.date_range("2018-01-31", periods=45, freq="ME")
-    assets = list("ABCDEFGH")
-    returns = pd.DataFrame(rng.normal(size=(45, 8)), index=dates, columns=assets)
-    momentum = pd.DataFrame(rng.normal(size=(45, 8)), index=dates, columns=assets)
+    assets = [f"A{i}" for i in range(20)]
+    returns = pd.DataFrame(rng.normal(size=(45, 20)), index=dates, columns=assets)
+    returns.iloc[1:, 1] = (
+        0.9 * returns.iloc[:-1, 0].to_numpy()
+        + rng.normal(scale=0.15, size=44)
+    )
+    momentum = pd.DataFrame(rng.normal(size=(45, 20)), index=dates, columns=assets)
 
     result = build_network_characteristics(
-        returns, momentum, window=18, n_neighbors=2, min_observations=12
+        returns, momentum, window=18, n_neighbors=2, min_observations=12,
+        min_correlation=0.0, fdr_q=0.10,
     )
 
     assert set(result) == {"peer_momentum", "network_in_strength"}
@@ -93,7 +98,8 @@ def test_network_characteristics_have_expected_shape_and_lag():
         assert frame.index.equals(dates)
         assert list(frame.columns) == assets
         assert frame.iloc[:13].isna().all().all()
-        assert frame.iloc[13:].notna().any().any()
+    assert result["network_in_strength"].iloc[13:].notna().any().any()
+    assert pd.notna(result["peer_momentum"].loc[dates[13], "A1"])
 
 
 def test_network_characteristics_reject_misaligned_panels():
@@ -104,3 +110,11 @@ def test_network_characteristics_reject_misaligned_panels():
 
     with pytest.raises(ValueError, match="identical asset columns"):
         build_network_characteristics(returns, momentum)
+
+
+def test_network_rejects_invalid_false_discovery_rate():
+    dates = pd.date_range("2020-01-31", periods=30, freq="ME")
+    frame = pd.DataFrame(np.random.default_rng(1).normal(size=(30, 8)), index=dates)
+
+    with pytest.raises(ValueError, match="fdr_q"):
+        estimate_lead_lag_network(frame, frame, fdr_q=0.0)
