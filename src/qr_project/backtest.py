@@ -63,8 +63,15 @@ def backtest(
     total = target.sum(axis=1).replace(0.0, float("nan"))
     target = target.div(total, axis=0).fillna(0.0)
     held = target.shift(1).fillna(0.0)
+    missing_held_returns = held.gt(0.0) & returns.isna()
+    if missing_held_returns.any().any():
+        date, asset = missing_held_returns.stack()[lambda x: x].index[0]
+        raise ValueError(
+            f"missing return for held asset {asset} at {date}; "
+            "supply an explicit terminal-event treatment or repair the price history"
+        )
 
-    gross = (held * returns.fillna(0.0)).sum(axis=1)
+    gross = (held * returns).sum(axis=1)
     turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
     costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
