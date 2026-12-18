@@ -19,6 +19,7 @@ from qr_project.multifactor import (
     build_characteristics, composite_factor_scores, standardize_characteristics,
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
+from qr_project.network import build_network_characteristics
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
@@ -244,6 +245,18 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
+    network_returns = (
+        returns if universe_mask is None else returns.where(universe_mask)
+    )
+    network_characteristics = build_network_characteristics(
+        network_returns,
+        raw_characteristics["momentum_12_1"],
+        window=36,
+        n_neighbors=5,
+        min_observations=24,
+        min_correlation=0.05,
+    )
+    raw_characteristics.update(network_characteristics)
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
@@ -466,6 +479,39 @@ with tab_multi:
             )
             fig.update_layout(legend_title_text="", hovermode="x unified")
             st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Information-diffusion network")
+    st.caption(
+        "A directed graph links source stocks whose past returns historically "
+        "lead another stock's returns. Peer momentum aggregates neighbours' "
+        "own 12–1 momentum using only edges estimated from earlier observations. "
+        "This is a predictive network, not a causal graph."
+    )
+    network_ic = pd.DataFrame({
+        name: information_coefficients(standardized[name], realised)["Rank IC"]
+        for name in ("peer_momentum", "network_in_strength")
+    })
+    n1, n2, n3 = st.columns(3)
+    peer_ic = network_ic["peer_momentum"].dropna()
+    n1.metric(
+        "Peer-momentum mean rank IC",
+        f"{peer_ic.mean():.3f}" if not peer_ic.empty else "N/A",
+    )
+    n2.metric(
+        "Peer-momentum HAC t-stat",
+        f"{hac_mean_test(peer_ic)['t_stat']:.2f}" if len(peer_ic) >= 5 else "N/A",
+    )
+    n3.metric(
+        "Network feature months",
+        f"{int(network_ic.notna().any(axis=1).sum())}",
+    )
+    fig = px.line(
+        network_ic, x=network_ic.index, y=network_ic.columns,
+        title="Information-diffusion network: monthly rank IC",
+    )
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(legend_title_text="", hovermode="x unified")
+    st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("Cross-sectional factor structure")
     corr = pd.concat(
