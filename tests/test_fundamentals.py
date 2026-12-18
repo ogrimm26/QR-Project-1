@@ -49,7 +49,7 @@ def test_historical_signal_uses_vintage_available_on_that_date():
 
 
 def test_asset_growth_uses_four_quarters_of_known_history():
-    dates = pd.date_range("2021-03-31", periods=1, freq="ME")
+    dates = pd.date_range("2021-05-31", periods=1, freq="ME")
     prices = pd.DataFrame({"A": [10.0]}, index=dates)
     periods = pd.date_range("2020-03-31", periods=5, freq="QE")
     rows = []
