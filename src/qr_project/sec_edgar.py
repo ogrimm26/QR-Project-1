@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
-from collections import defaultdict
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -27,7 +25,7 @@ CONCEPTS = {
     "gross_profit": ("GrossProfit",),
     "operating_income": ("OperatingIncomeLoss",),
     "total_debt": ("LongTermDebtAndFinanceLeaseObligationsCurrent", "LongTermDebtCurrent"),
-    "long_term_debt_noncurrent": ("LongTermDebtAndFinanceLeaseObligationsNoncurrent", "LongTermDebtNoncurrent"),
+    "long_term_debt_noncurrent": ("LongTermDebtAndFinanceLeaseObligationsNoncurrent", "LongTermDebtNoncurrent", "LongTermDebt"),
     "shares_outstanding": ("EntityCommonStockSharesOutstanding",),
 }
 DURATION_FIELDS = {"revenue", "gross_profit", "operating_income"}
