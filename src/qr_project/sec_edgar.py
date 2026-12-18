@@ -118,7 +118,11 @@ def company_facts_to_filings(
     Quarterly duration facts are preferred; annual duration facts are retained
     when no quarterly fact exists for an accession.
     """
-    facts_root = companyfacts.get("facts", {}).get("us-gaap", {})
+    namespaces = companyfacts.get("facts", {})
+    facts_root = {
+        **namespaces.get("dei", {}),
+        **namespaces.get("us-gaap", {}),
+    }
     if not facts_root:
         raise ValueError(f"No standard US-GAAP company facts found for {ticker}")
 
