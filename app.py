@@ -51,7 +51,7 @@ st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHE
 with st.sidebar:
     st.header("Experiment controls")
     data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices", "Sharadar (point-in-time)"])
-    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, GOOGL, XOM, WMT, COST, META, NVDA, TSLA", disabled=data_source == "Synthetic")
+    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT", disabled=data_source == "Synthetic")
     sharadar_api_key = st.text_input(
         "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
         type="password", disabled=data_source != "Sharadar (point-in-time)",
