@@ -1,0 +1,237 @@
+# Research Program: Information Diffusion, Networks, and Conditional Equity Premia
+
+## Purpose
+
+The Multi-factor Research Lab should evolve from a dashboard that compares familiar signals into a reproducible empirical asset-pricing laboratory. The central question is not simply whether a predictor has a positive information coefficient. It is:
+
+> What economic mechanism could generate the predictability, what competing explanation could produce the same pattern, and what test would distinguish them?
+
+Every research module should have a point-in-time data contract, a predeclared baseline, a strictly walk-forward evaluation, and explicit falsification tests. A result that disappears after costs, universe controls, or a reasonable benchmark is still a useful research result.
+
+## Research track 1 — Information diffusion through directed stock networks
+
+### Motivation
+
+Firms are linked through production, trade, financing, common investors, and shared information. Their equity returns may therefore contain information about one another. A directed network is useful because the relationship from A's past return to B's future return need not be symmetric.
+
+Relevant work includes:
+
+- Yu, Hu and Zhong (2023), *Trade links and return predictability: The Australian evidence*, which studies customer–supplier information diffusion. [DOI: 10.1016/j.pacfin.2023.101975](https://doi.org/10.1016/j.pacfin.2023.101975)
+- Lee, Shi, Sun and Zhang (2024), *Production complementarity and information transmission across industries*, which studies return and operating-activity spillovers through production-complementarity links. [DOI: 10.1016/j.jfineco.2024.103812](https://doi.org/10.1016/j.jfineco.2024.103812)
+- Ahn, Gorduză and Park (2024), *Hidden neighbours: extracting industry momentum from stock networks*, which combines return-correlation and corporate-text networks. [DOI: 10.1007/s11408-024-00455-4](https://doi.org/10.1007/s11408-024-00455-4)
+- Howard (2025), *Causal Network Representations in Factor Investing*, which explores causal-discovery graphs for peer identification, factor construction, and timing. [DOI: 10.1002/isaf.70001](https://doi.org/10.1002/isaf.70001)
+- Billio, Caporin, Panzica and Pelizzon (2023), *The impact of network connectivity on factor exposures, asset pricing, and portfolio diversification*. [DOI: 10.1016/j.iref.2022.11.002](https://doi.org/10.1016/j.iref.2022.11.002)
+
+The current implementation deliberately starts with a return-derived **predictive lead–lag network**. It is not a supply-chain graph and it does not establish causality. This makes it possible to test the idea using the existing monthly panel before adding external relationship data.
+
+### Hypotheses
+
+**H1 — Peer information adds incremental signal.** A stock's neighbours' lagged momentum predicts its next-month return after controlling for its own momentum, reversal, volatility, and point-in-time accounting characteristics.
+
+- Null: the peer-momentum coefficient and incremental out-of-sample rank IC are zero after own-stock characteristics.
+- Main outcome: change in walk-forward rank IC, cross-sectional OOS R², and net portfolio performance.
+- Falsification: the signal should not survive if neighbour identities are randomly permuted or if the graph is estimated using future returns (the latter is a leakage test, not a valid strategy).
+
+**H2 — Predictability is stronger when information is harder to process.** Peer-momentum effects should be larger among smaller or less liquid securities and when investor attention is plausibly constrained.
+
+- Null: the peer-momentum effect is invariant across information-friction buckets.
+- Needed data: point-in-time market capitalisation and, ideally, dollar volume, analyst coverage, or attention measures.
+- Caution: size is only a rough proxy for attention and must not be described as a direct attention measure.
+
+**H3 — Directed links contain information beyond symmetric similarity.** A directed lead–lag network should add value beyond a symmetric correlation network and simple sector/industry momentum.
+
+- Null: directionality does not improve predictions or risk forecasts.
+- Falsification: compare directed edges with symmetric correlation edges, random graphs preserving degree, and industry peers when point-in-time classifications become available.
+
+**H4 — Network centrality is more useful for risk than for raw return ranking.** Highly connected firms may have less independent return variation and may reduce the diversification benefit of holding many nominally different names.
+
+- Null: centrality does not explain residual covariance, portfolio concentration, or marginal contribution to risk.
+- Outcomes: realised residual correlation, effective number of bets, concentration, drawdown, and risk-model residuals.
+
+**H5 — Network effects are state-dependent.** Spillovers may strengthen after market drawdowns, during high volatility, or when cross-sectional dispersion is high.
+
+- Null: network-signal efficacy is stable across market states.
+- Method: define regimes using information available at formation; compare conditional IC and portfolio returns with interaction terms and block-bootstrap confidence intervals.
+
+### Current implementation
+
+The new module src/qr_project/network.py provides:
+
+- estimate_lead_lag_network: estimates a sparse, directed source-to-target graph from lagged return pairs, using pairwise-complete correlations after cross-sectional demeaning.
+- build_network_characteristics: builds peer momentum and network in-strength at each formation date.
+- Strict historical cutoffs: at formation row t, source returns end at t−2 and target returns end at t−1. This matches the existing one-month skip convention used by own-stock momentum.
+- No self-edges; positive incoming edges are thresholded, limited to the strongest neighbours, and normalised.
+- Missing observations are handled pairwise rather than forward-filled.
+
+The dashboard includes these features in the walk-forward model and displays their monthly rank IC. The graph is re-estimated through time rather than fit once on the full sample.
+
+### Required baselines and robustness checks
+
+1. Own-stock momentum only.
+2. Own-stock momentum plus peer momentum.
+3. Own-stock momentum plus network in-strength.
+4. Full existing characteristic model without network features.
+5. Full model with network features.
+6. Symmetric correlation-neighbour momentum.
+7. Randomised graph with matched in-degree.
+8. Industry-peer momentum once point-in-time industry labels are available.
+
+Report gross and net results, turnover, exposure concentration, long–short spread, rank IC, HAC inference, OOS R², and stability of edge membership. A higher Sharpe ratio alone is not sufficient evidence.
+
+## Research track 2 — Accounting information as a sequence, not a snapshot
+
+Accounting characteristics are often treated as levels: profitability, leverage, investment, and valuation. But markets react to information arriving over time. A revision, a surprise, or a persistent sequence of improving disclosures may be more informative than the latest level.
+
+### Hypotheses
+
+**H6 — Revision momentum predicts returns.** Repeated upward revisions to profitability or book equity predict future returns beyond the current accounting level.
+
+**H7 — Freshness matters.** The predictive content of a fundamental signal decays with time since publication, and the decay rate differs across accounting concepts.
+
+**H8 — Disagreement is informative.** Large differences between successive filing vintages may predict uncertainty, future volatility, or a higher required return.
+
+**H9 — Price and accounting information interact.** Fundamental improvement combined with positive price momentum predicts differently from either signal in isolation.
+
+### Experiments
+
+- Build changes and acceleration measures from successive point-in-time filing vintages.
+- Measure time since last filing and time since last material revision.
+- Separate first public releases from later amendments/restatements.
+- Test whether revision signals survive controls for the latest level, momentum, size, and industry.
+- Compare signals using accounting-period time versus actual publication-availability time.
+
+The existing filing-vintage engine is the foundation. Do not use fiscal-period end dates as publication dates, and do not overwrite old vintages with restated values.
+
+## Research track 3 — Regime-conditioned factor premia
+
+Factor strategies can have long periods of weak performance and episodic crashes. A conditional strategy may be useful, but apparent timing gains can be data-mined or regime-specific.
+
+Relevant work:
+
+- Daniel and Moskowitz (2016), *Momentum Crashes*, documents momentum crashes associated with panic states and sharp market rebounds. [NBER Working Paper 20439](https://www.nber.org/papers/w20439)
+- Angelidis and Tessaromatis (2023), *The disappearing profitability of volatility-managed equity factors*, reports that historical volatility-timing profits weakened after changes in the trading and information environment. [DOI: 10.1016/j.finmar.2023.100857](https://doi.org/10.1016/j.finmar.2023.100857)
+
+### Hypotheses
+
+**H10 — Momentum crash risk is predictable from state variables.** Market drawdown, realised volatility, and cross-sectional dispersion jointly identify periods when momentum's downside risk is elevated.
+
+**H11 — Factor timing is not free.** Any improvement from volatility scaling should survive realistic turnover, costs, and a strictly lagged state estimate.
+
+**H12 — Regime interactions are more stable than hard switches.** Smooth exposure scaling may outperform binary on/off rules out of sample.
+
+### Experiments
+
+- Estimate rolling factor returns and state variables.
+- Compare static exposure, inverse-volatility scaling, and conditional mean/variance forecasts.
+- Report crisis-period drawdowns, worst months, turnover, and net results.
+- Use only state information observable at the portfolio formation date.
+- Test stability across subperiods and universes.
+
+## Research track 4 — Factor redundancy, crowding, and effective breadth
+
+### Hypotheses
+
+**H13 — The apparent factor zoo is lower-dimensional.** Many named factors are redundant combinations of a smaller number of economic themes.
+
+**H14 — Redundancy changes through time.** Correlation and common exposure among factors rise in stressed markets, reducing diversification precisely when it is most needed.
+
+**H15 — Portfolio breadth is not the number of holdings.** A portfolio of many highly connected stocks may contain fewer independent bets than a smaller portfolio with lower network concentration.
+
+### Experiments
+
+- Compare raw characteristics with economically grouped composites.
+- Track rolling factor correlation, eigenvalue concentration, and effective rank.
+- Measure portfolio effective number of bets and network concentration.
+- Compare equal-weight, risk-scaled, and correlation-aware allocations.
+- Test whether network-aware constraints improve drawdown and diversification without destroying expected return.
+
+## Research track 5 — Market frictions and implementability
+
+A statistical anomaly is not yet a strategy. The project should gradually move from a frictionless monthly backtest to a portfolio implementation model.
+
+### Hypotheses
+
+**H16 — Signal strength and implementability are negatively related.** The strongest apparent signals may occur among securities with the highest turnover, widest spreads, or weakest price coverage.
+
+**H17 — Capacity changes factor rankings.** The best gross strategy may not be the best net strategy once market capitalisation, turnover, and participation constraints are included.
+
+**H18 — Delisting and corporate-action treatment changes anomaly conclusions.** Strategies that select distressed or small securities may be especially sensitive to terminal-return assumptions.
+
+### Experiments
+
+- Add point-in-time market capitalisation, dollar volume, and liquidity proxies.
+- Model turnover-dependent transaction costs and participation caps.
+- Report capacity by portfolio size and market-impact assumptions.
+- Keep unresolved corporate actions explicit; never silently convert unknown returns to zero.
+- Compare results on the same point-in-time universe and dates.
+
+## Statistical protocol
+
+All new research tracks should follow these standards:
+
+1. **Predeclare the hypothesis.** Record the expected sign, mechanism, null, primary outcome, and main competing explanation before examining results.
+2. **Point-in-time features.** No future filings, future universe membership, future graph edges, or revised future classifications.
+3. **Walk-forward evaluation.** At date t, fit only on labels whose outcome is observable by t. Keep the forecast horizon and formation convention consistent.
+4. **Ablation.** Compare the new feature against the existing model without it, on exactly the same dates and assets.
+5. **Multiple-testing control.** Track every tested variant. Use false-discovery controls for broad signal screens and block bootstrap or appropriate HAC inference for dependent monthly observations.
+6. **Economic significance.** Report net returns, turnover, drawdown, concentration, and capacity assumptions alongside statistical significance.
+7. **Stability.** Report subperiods, market-cap buckets, sectors when available, and sensitivity to graph window and neighbour count.
+8. **Reproducibility.** Save configuration, data provenance, universe definition, random seed, feature version, and output tables for every experiment.
+
+Do not select the best of dozens of variants and then report its unadjusted t-statistic as if it were the only test.
+
+## Near-term implementation roadmap
+
+### Phase A — Directed return networks
+
+- [x] Add a point-in-time directed lead–lag network.
+- [x] Add peer momentum and in-strength characteristics.
+- [x] Integrate the features into walk-forward Ridge, Elastic Net, and Fama–MacBeth models.
+- [x] Add a dashboard panel for network IC.
+- [ ] Add network ablation tables and matched-degree random-graph tests.
+- [ ] Add graph stability, edge turnover, and effective-neighbour diagnostics.
+
+### Phase B — Accounting information dynamics
+
+- [ ] Add filing-to-filing change, acceleration, and revision surprise features.
+- [ ] Add signal age and decay profiles.
+- [ ] Add a filing-event study around first public availability.
+- [ ] Separate original reports, amendments, and restatements in the audit output.
+
+### Phase C — Conditional factor risk
+
+- [ ] Add market drawdown, realised volatility, and cross-sectional dispersion states.
+- [ ] Add momentum crash diagnostics and conditional downside-risk models.
+- [ ] Compare static and managed factor exposures with net-of-cost walk-forward tests.
+
+### Phase D — Portfolio implementation
+
+- [ ] Add point-in-time size and liquidity measures.
+- [ ] Add liquidity-aware position caps and turnover budgets.
+- [ ] Add effective number of bets and network-aware concentration metrics.
+- [ ] Add experiment manifests and machine-readable result archives.
+
+## Questions to guide the next experiments
+
+These are research questions, not assumptions about what the data will show:
+
+1. Is peer momentum really information diffusion, or is it just a more complicated proxy for industry momentum and common factor exposure?
+2. If A predicts B, does B also predict A? If not, what economic mechanism explains the asymmetry?
+3. Do the most predictive edges also connect firms with the greatest shared downside risk?
+4. Does a network signal work because investors are inattentive, because supply-chain shocks propagate slowly, or because the network is proxying for an omitted factor?
+5. Are accounting revisions more predictive when the firm's network neighbours are already moving in the same direction?
+6. Does network centrality predict lower idiosyncratic risk but higher systemic tail exposure?
+7. Does the signal survive when we remove the largest connected component, or is the entire result driven by a small cluster of mega-cap stocks?
+8. Can we identify a regime in which value, momentum, and profitability become complements rather than substitutes?
+9. How much of the apparent edge is left after turnover, spread, market impact, and delisting uncertainty?
+10. Which negative result would most strongly falsify the economic story?
+
+## Reference list
+
+- Yu, M., Hu, X. and Zhong, A. (2023). Trade links and return predictability: The Australian evidence. *Pacific-Basin Finance Journal*. [https://doi.org/10.1016/j.pacfin.2023.101975](https://doi.org/10.1016/j.pacfin.2023.101975)
+- Lee, C. M. C., Shi, T. T., Sun, S. T. and Zhang, R. (2024). Production complementarity and information transmission across industries. *Journal of Financial Economics*. [https://doi.org/10.1016/j.jfineco.2024.103812](https://doi.org/10.1016/j.jfineco.2024.103812)
+- Ahn, J. C., Gorduză, D. and Park, S. (2024). Hidden neighbours: extracting industry momentum from stock networks. *Financial Markets and Portfolio Management*. [https://doi.org/10.1007/s11408-024-00455-4](https://doi.org/10.1007/s11408-024-00455-4)
+- Howard, C. (2025). Causal Network Representations in Factor Investing. *Intelligent Systems in Accounting, Finance and Management*. [https://doi.org/10.1002/isaf.70001](https://doi.org/10.1002/isaf.70001)
+- Billio, M., Caporin, M., Panzica, R. and Pelizzon, L. (2023). The impact of network connectivity on factor exposures, asset pricing, and portfolio diversification. *International Review of Economics & Finance*. [https://doi.org/10.1016/j.iref.2022.11.002](https://doi.org/10.1016/j.iref.2022.11.002)
+- Daniel, K. and Moskowitz, T. J. (2016). Momentum Crashes. *Journal of Financial Economics*. [https://www.nber.org/papers/w20439](https://www.nber.org/papers/w20439)
+- Angelidis, T. and Tessaromatis, N. (2023). The disappearing profitability of volatility-managed equity factors. *Journal of Financial Markets*. [https://doi.org/10.1016/j.finmar.2023.100857](https://doi.org/10.1016/j.finmar.2023.100857)
