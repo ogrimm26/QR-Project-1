@@ -194,3 +194,14 @@ def test_membership_mask_leaves_dates_before_first_snapshot_ineligible():
     assert not mask.loc[dates[1], "BBB"]
     assert mask.loc[dates[2], "AAA"]
     assert mask.loc[dates[2], "BBB"]
+
+def test_terminal_event_mask_excludes_delisted_asset_from_last_trade_month_onward():
+    dates = pd.date_range("2020-01-31", periods=4, freq="ME")
+    eligible = pd.DataFrame({"OLD": [True, True, True, True]}, index=dates)
+    actions = pd.DataFrame([
+        {"date": "2020-02-14", "ticker": "OLD", "action": "delisted"}
+    ])
+
+    result = sharadar.apply_terminal_event_mask(eligible, actions)
+
+    assert result["OLD"].tolist() == [True, False, False, False]
