@@ -173,18 +173,22 @@ def fetch_sharadar_filings(
         frame["fiscal_period_end"], errors="coerce"
     )
     frame["available_date"] = frame["filing_date"] + pd.Timedelta(days=1)
-    frame["total_debt"] = (
-        pd.to_numeric(frame["debtc"], errors="coerce").fillna(0.0)
-        + pd.to_numeric(frame["debtnc"], errors="coerce").fillna(0.0)
+    debt_components = frame[["debtc", "debtnc"]].apply(
+        pd.to_numeric, errors="coerce"
     )
+    frame["total_debt"] = debt_components.sum(axis=1, min_count=1)
     numeric = [
         "book_equity", "total_assets", "revenue", "gross_profit",
         "operating_income", "total_debt", "shares_outstanding",
     ]
     for field in numeric:
         frame[field] = pd.to_numeric(frame[field], errors="coerce")
+    # Missing statement concepts are normal (e.g. gross profit for some
+    # financial firms). Retain the filing when core denominators are present;
+    # unavailable characteristics remain NaN downstream.
     frame = frame.dropna(subset=[
-        "asset", "filing_date", "fiscal_period_end", *numeric
+        "asset", "filing_date", "fiscal_period_end",
+        "total_assets", "shares_outstanding",
     ])
     frame = frame.loc[frame["available_date"] >= frame["fiscal_period_end"]]
     frame["asset"] = frame["asset"].astype(str).str.upper()
