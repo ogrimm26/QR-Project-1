@@ -609,15 +609,17 @@ st.divider()
 if data_source == "Sharadar (point-in-time)" and use_sp500_universe:
     st.caption(
         "Research note: the S&P 500 universe is reconstructed at each formation date. "
-        "Delisted positions exit at the last observed monthly close; Sharadar's final "
-        "market-cap field is not a delisting return. Verify security lineage and "
+        "Acquisition cash/stock terms are included where supplied; other terminal "
+        "events exit at the last observed monthly close. Sharadar's final market-cap "
+        "field is not a per-share delisting recovery. Verify security lineage and "
         "corporate-action handling before interpreting results as executable performance."
     )
 elif data_source == "Sharadar (point-in-time)":
     st.caption(
         "Research note: the manually selected Sharadar universe is not survivorship-free. "
         "Use historical S&P 500 membership for point-in-time index eligibility. "
-        "Delisted positions use an explicit last-trade liquidation convention."
+        "Acquisition terms are applied where available; otherwise terminal positions "
+        "use an explicit last-trade liquidation convention."
     )
 else:
     st.caption(
