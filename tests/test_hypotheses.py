@@ -1,0 +1,175 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from qr_project.hypotheses import (
+    SIGNAL_SPECS,
+    build_hypothesis_features,
+    evaluate_hypothesis_suite,
+)
+
+
+def _standardized(dates, assets, seed=11):
+    rng = np.random.default_rng(seed)
+    names = [
+        "momentum_12_1", "reversal_1m", "low_volatility",
+        "book_to_market", "gross_profitability", "asset_growth",
+        "peer_momentum", "network_in_strength",
+    ]
+    return {
+        name: pd.DataFrame(
+            rng.normal(size=(len(dates), len(assets))),
+            index=dates, columns=assets,
+        )
+        for name in names
+    }
+
+
+def _filings(assets, dates):
+    rows = []
+    periods = pd.date_range("2019-03-31", periods=8, freq="QE")
+    for j, asset in enumerate(assets):
+        for i, period in enumerate(periods):
+            roa = 0.04 + 0.002 * i + 0.001 * j
+            available = period + pd.Timedelta(days=35 + j)
+            rows.append({
+                "asset": asset,
+                "fiscal_period_end": period,
+                "available_date": available,
+                "revision": 0,
+                "operating_income": roa * 100.0,
+                "total_assets": 100.0,
+                "book_equity": 50.0,
+                "shares_outstanding": 10.0,
+            })
+            if asset == assets[0] and i == 6:
+                rows.append({
+                    "asset": asset,
+                    "fiscal_period_end": period,
+                    "available_date": available + pd.Timedelta(days=90),
+                    "revision": 1,
+                    "operating_income": (roa + 0.02) * 100.0,
+                    "total_assets": 100.0,
+                    "book_equity": 50.0,
+                    "shares_outstanding": 10.0,
+                })
+    return pd.DataFrame(rows)
+
+
+def test_suite_contains_fifteen_predeclared_hypotheses():
+    assert len(SIGNAL_SPECS) == 14
+    assert [x[0] for x in SIGNAL_SPECS] == [f"H{i:02d}" for i in range(1, 15)]
+
+
+def test_hypothesis_features_preserve_point_in_time_filing_revisions():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(9)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.03, (36, 10)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    filings = _filings(assets, dates)
+
+    _, _, panels = build_hypothesis_features(
+        prices, returns, standardized, filings
+    )
+
+    before_revision = dates[25]
+    after_revision = dates[28]
+    assert pd.isna(
+        panels["filing_revision_surprise"].loc[before_revision, assets[0]]
+    )
+    assert panels["filing_revision_surprise"].loc[
+        after_revision, assets[0]
+    ] == pytest.approx(0.02)
+    assert panels["roa_trend"].loc[after_revision, assets[0]] > 0
+    assert panels["filing_freshness"].loc[after_revision, assets[0]] < 0
+    assert panels["filing_timeliness"].loc[after_revision, assets[0]] < 0
+
+
+def test_future_filing_revision_cannot_change_earlier_features():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(3)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.02, (36, 10)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    filings = _filings(assets, dates)
+    _, _, base = build_hypothesis_features(prices, returns, standardized, filings)
+
+    altered = filings.copy()
+    altered.loc[
+        altered["asset"].eq(assets[0]) & altered["revision"].eq(1),
+        "operating_income",
+    ] *= 5.0
+    _, _, changed = build_hypothesis_features(
+        prices, returns, standardized, altered
+    )
+
+    pd.testing.assert_series_equal(
+        base["filing_revision_surprise"].loc[dates[25]],
+        changed["filing_revision_surprise"].loc[dates[25]],
+    )
+    assert changed["filing_revision_surprise"].loc[
+        dates[30], assets[0]
+    ] != base["filing_revision_surprise"].loc[dates[30], assets[0]]
+
+
+def test_hypothesis_evaluator_applies_hac_and_familywise_fdr():
+    rng = np.random.default_rng(22)
+    dates = pd.date_range("2010-01-31", periods=120, freq="ME")
+    assets = [f"A{i}" for i in range(40)]
+    realised = pd.DataFrame(
+        rng.normal(0, 0.05, (120, 40)), index=dates, columns=assets
+    )
+    signals = {}
+    for _, _, key, _, _ in SIGNAL_SPECS:
+        signals[key] = pd.DataFrame(
+            rng.normal(size=(120, 40)), index=dates, columns=assets
+        )
+    # Plant a strong cross-sectional momentum relation.
+    signals["momentum_12_1"] = (
+        realised * 15.0
+        + pd.DataFrame(rng.normal(size=(120, 40)), index=dates, columns=assets)
+    )
+    high_vol = pd.Series(
+        np.tile([False, True], 60), index=dates, dtype=bool
+    )
+
+    summary, monthly_ic, regimes = evaluate_hypothesis_suite(
+        signals, realised, high_vol, min_months=24, fdr_q=0.10
+    )
+
+    assert len(summary) == 15
+    assert summary.loc["H01", "Status"] == "Supported"
+    assert summary.loc["H01", "q-value"] < 0.10
+    assert (summary["q-value"].dropna() >= summary["p-value"].dropna() - 1e-12).all()
+    assert monthly_ic.shape == (120, 14)
+    assert {"high_volatility", "momentum_rank_ic", "factor_crowding"} == set(regimes)
+    assert summary.loc["H15", "Test"] == "High-volatility IC interaction"
+
+
+def test_insufficient_history_is_not_mislabelled_as_a_negative_result():
+    rng = np.random.default_rng(1)
+    dates = pd.date_range("2020-01-31", periods=18, freq="ME")
+    assets = [f"A{i}" for i in range(20)]
+    signals = {
+        key: pd.DataFrame(rng.normal(size=(18, 20)), index=dates, columns=assets)
+        for _, _, key, _, _ in SIGNAL_SPECS
+    }
+    realised = pd.DataFrame(
+        rng.normal(size=(18, 20)), index=dates, columns=assets
+    )
+    high_vol = pd.Series(False, index=dates)
+
+    summary, _, _ = evaluate_hypothesis_suite(
+        signals, realised, high_vol, min_months=24
+    )
+
+    assert set(summary["Status"]) == {"Insufficient evidence"}
