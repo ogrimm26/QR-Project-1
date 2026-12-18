@@ -329,7 +329,8 @@ def _bh_adjust(p_values: list[float]) -> list[float]:
     order = np.argsort(safe_p)
     ranked = safe_p[order] * len(p) / np.arange(1, len(p) + 1)
     adjusted = np.minimum.accumulate(ranked[::-1])[::-1]
-    q = np.minimum(adjusted, 1.0)
+    q = np.full(len(p), np.nan)
+    q[order] = np.minimum(adjusted, 1.0)
     q[~valid] = np.nan
     return q.tolist()
 
