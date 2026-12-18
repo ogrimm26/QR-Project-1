@@ -13,6 +13,10 @@ from qr_project.research import (
     drawdown_series, forward_returns, hac_mean_test,
     information_coefficients, quantile_portfolio_returns, rolling_sharpe,
 )
+from qr_project.multifactor import (
+    build_characteristics, composite_factor_scores, ridge_walk_forward_predictions,
+    standardize_characteristics,
+)
 
 st.set_page_config(
     page_title="QR Project 1 | Momentum Lab",
@@ -64,6 +68,28 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     benchmark["net_return"] = benchmark["net_return"].where(benchmark_active)
     ic = information_coefficients(signal, realised)
     quantiles = quantile_portfolio_returns(signal, realised, n_quantiles=5)
+
+    # Multi-factor extension: all characteristics are lagged and standardised
+    # cross-sectionally; ridge is refit using only strictly prior formation dates.
+    raw_characteristics = build_characteristics(prices)
+    standardized = standardize_characteristics(raw_characteristics)
+    composites = composite_factor_scores(standardized)
+    predictions, coefficients = ridge_walk_forward_predictions(
+        standardized, realised, train_window=60, min_train_months=24, alpha=10.0
+    )
+    composite_ic = pd.DataFrame({
+        name: information_coefficients(score, realised)["Rank IC"]
+        for name, score in composites.items()
+    })
+    model_ic = information_coefficients(predictions, realised)["Rank IC"]
+    model_quantiles = quantile_portfolio_returns(
+        predictions, realised, n_quantiles=5
+    )
+    model_weights = top_quantile_weights(predictions, quantile=quantile)
+    model_backtest = backtest(returns, model_weights, cost_bps=cost_bps)
+    model_active = model_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    model_backtest["net_return"] = model_backtest["net_return"].where(model_active)
+
     combined = pd.DataFrame({
         "Momentum (net)": strategy["net_return"],
         "Equal weight": benchmark["net_return"],
@@ -82,10 +108,16 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
             stats["Sample"] = sample_name
             rows.append(stats)
     summary = pd.DataFrame(rows).set_index(["Strategy", "Sample"])
-    return prices, returns, signal, strategy, combined, ic, quantiles, summary
+    return (
+        prices, returns, signal, strategy, combined, ic, quantiles, summary,
+        standardized, composites, predictions, coefficients, composite_ic,
+        model_ic, model_quantiles, model_backtest,
+    )
 
 (
     prices, returns, signal, strategy, combined, ic, quantiles, summary,
+    standardized, composites, predictions, coefficients, composite_ic,
+    model_ic, model_quantiles, model_backtest,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed))
 
 momentum = combined["Momentum (net)"]
@@ -111,7 +143,7 @@ st.caption(
 )
 
 tab_perf, tab_factor, tab_risk, tab_data = st.tabs(
-    ["Performance", "Factor diagnostics", "Risk & robustness", "Data"]
+    ["Performance", "Factor diagnostics", "Multi-factor lab", "Risk & robustness", "Data"]
 )
 
 with tab_perf:
@@ -176,6 +208,110 @@ with tab_factor:
     st.caption(
         "IC is the cross-sectional correlation between the signal at formation and "
         "the next month's asset returns. HAC inference adjusts for serial dependence."
+    )
+
+with tab_multi:
+    st.subheader("Grouped characteristics + regularised cross-sectional prediction")
+    st.caption(
+        "Price-derived Momentum, Reversal and Low-volatility composites feed a "
+        "rolling ridge model. Each month's forecast is trained only on earlier "
+        "formation dates; its target is the following month's cross-sectional return."
+    )
+    valid_model_ic = model_ic.dropna()
+    model_returns = model_backtest["net_return"].dropna()
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric(
+        "Model mean rank IC",
+        f"{valid_model_ic.mean():.3f}" if not valid_model_ic.empty else "N/A",
+    )
+    m2.metric(
+        "Model IC HAC t-stat",
+        f"{hac_mean_test(valid_model_ic)['t_stat']:.2f}"
+        if len(valid_model_ic) >= 5 else "N/A",
+    )
+    m3.metric(
+        "Model OOS Sharpe",
+        f"{performance_summary(model_returns)['Sharpe Ratio']:.2f}"
+        if len(model_returns) >= 2 else "N/A",
+    )
+    m4.metric("Forecast months", f"{len(model_returns)}")
+
+    left, right = st.columns(2)
+    with left:
+        ic_plot = composite_ic.copy()
+        ic_plot["Ridge model"] = model_ic
+        fig = px.line(
+            ic_plot, x=ic_plot.index, y=ic_plot.columns,
+            title="Monthly rank IC by characteristic group",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(legend_title_text="", hovermode="x unified")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        wealth = pd.DataFrame({
+            "Momentum baseline": combined["Momentum (net)"],
+            "Ridge multi-factor": model_backtest["net_return"],
+        }).dropna()
+        if not wealth.empty:
+            fig = px.line(
+                (1.0 + wealth).cumprod(), title="Net wealth: baseline versus ridge"
+            )
+            fig.update_layout(legend_title_text="", hovermode="x unified")
+            st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Cross-sectional factor structure")
+    corr = pd.concat(
+        {name: frame.stack() for name, frame in standardized.items()}, axis=1
+    ).corr()
+    fig = px.imshow(
+        corr, text_auto=".2f", zmin=-1, zmax=1, color_continuous_scale="RdBu_r",
+        title="Pooled correlation of standardised characteristics",
+    )
+    st.plotly_chart(fig, use_container_width=True)
+    if not coefficients.dropna(how="all").empty:
+        fig = px.line(
+            coefficients, x=coefficients.index, y=coefficients.columns,
+            title="Walk-forward ridge coefficients",
+        )
+        fig.update_layout(legend_title_text="", hovermode="x unified")
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Predicted-score portfolio diagnostics")
+    qmeans = model_quantiles.mean().rename("Mean forward return").rename_axis(
+        "Predicted-score bucket"
+    ).reset_index()
+    fig = px.bar(
+        qmeans, x="Predicted-score bucket", y="Mean forward return",
+        title="Average next-month return by predicted-score quintile",
+    )
+    fig.update_layout(yaxis_tickformat=".2%")
+    st.plotly_chart(fig, use_container_width=True)
+    model_summary = performance_summary(model_returns) if len(model_returns) >= 2 else {}
+    if model_summary:
+        st.dataframe(
+            pd.DataFrame([model_summary], index=["Ridge multi-factor"]).style.format({
+                "CAGR": "{:.2%}", "Annualised Volatility": "{:.2%}",
+                "Sharpe Ratio": "{:.2f}", "Maximum Drawdown": "{:.2%}",
+                "Total Return": "{:.2%}",
+            }),
+            use_container_width=True,
+        )
+    st.download_button(
+        "Download multi-factor research outputs",
+        data=pd.concat(
+            {
+                "model_predictions": predictions.stack(),
+                "model_rank_ic": model_ic,
+                "ridge_coefficients": coefficients.stack(),
+            }, axis=1
+        ).to_csv().encode("utf-8"),
+        file_name="multi_factor_research.csv",
+        mime="text/csv",
+    )
+    st.caption(
+        "The model is a research baseline, not a production forecasting system. "
+        "The rolling ridge fit uses a fixed 60-month lookback, 24-month minimum "
+        "history and L2 penalty 10.0; these are exposed in code for reproducibility."
     )
 
 with tab_risk:
