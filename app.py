@@ -14,8 +14,11 @@ from qr_project.research import (
     information_coefficients, quantile_portfolio_returns, rolling_sharpe,
 )
 from qr_project.multifactor import (
-    build_characteristics, composite_factor_scores, ridge_walk_forward_predictions,
-    standardize_characteristics,
+    build_characteristics, composite_factor_scores, standardize_characteristics,
+    walk_forward_model_comparison, cross_sectional_oos_r2,
+)
+from qr_project.fundamentals import (
+    build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
 
 st.set_page_config(
@@ -78,26 +81,46 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     # Multi-factor extension: all characteristics are lagged and standardised
     # cross-sectionally; ridge is refit using only strictly prior formation dates.
     raw_characteristics = build_characteristics(prices)
+    filings = generate_synthetic_filings(prices, seed=int(seed))
+    fundamental_characteristics = build_pit_fundamental_characteristics(
+        prices, filings
+    )
+    raw_characteristics.update(fundamental_characteristics)
     standardized = standardize_characteristics(raw_characteristics)
     composites = composite_factor_scores(standardized)
-    predictions, coefficients = ridge_walk_forward_predictions(
-        standardized, realised, train_window=60, min_train_months=24, alpha=10.0
+    model_predictions, model_coefficients = walk_forward_model_comparison(
+        standardized, realised, train_window=60, min_train_months=24,
+        ridge_alpha=10.0, elastic_alpha=0.0005, elastic_l1_ratio=0.5,
     )
+    predictions = model_predictions["Ridge"]
+    coefficients = model_coefficients["Ridge"]
     composite_ic = pd.DataFrame({
         name: information_coefficients(score, realised)["Rank IC"]
         for name, score in composites.items()
     })
-    model_ic = information_coefficients(predictions, realised)["Rank IC"]
+    model_ics = {
+        name: information_coefficients(score, realised)["Rank IC"]
+        for name, score in model_predictions.items()
+    }
+    model_ic = model_ics["Ridge"]
     model_quantiles = quantile_portfolio_returns(
         predictions, realised, n_quantiles=5
     )
-    model_weights = top_quantile_weights(predictions, quantile=quantile)
-    model_backtest = backtest(returns, model_weights, cost_bps=cost_bps)
-    model_active = (
-        (model_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
-        | (model_weights.sum(axis=1) > 0)
-    )
-    model_backtest["net_return"] = model_backtest["net_return"].where(model_active)
+    model_backtests = {}
+    for model_name, model_score in model_predictions.items():
+        model_weights = top_quantile_weights(model_score, quantile=quantile)
+        model_bt = backtest(returns, model_weights, cost_bps=cost_bps)
+        model_active = (
+            (model_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
+            | (model_weights.sum(axis=1) > 0)
+        )
+        model_bt["net_return"] = model_bt["net_return"].where(model_active)
+        model_backtests[model_name] = model_bt
+    model_backtest = model_backtests["Ridge"]
+    model_oos_r2 = {
+        name: cross_sectional_oos_r2(score, realised)
+        for name, score in model_predictions.items()
+    }
 
     combined = pd.DataFrame({
         "Momentum (net)": strategy["net_return"],
@@ -120,13 +143,17 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     return (
         prices, returns, signal, strategy, combined, ic, quantiles, summary,
         standardized, composites, predictions, coefficients, composite_ic,
-        model_ic, model_quantiles, model_backtest,
+        model_ic, model_quantiles, model_backtest, filings,
+        fundamental_characteristics, model_predictions, model_coefficients,
+        model_ics, model_backtests, model_oos_r2,
     )
 
 (
     prices, returns, signal, strategy, combined, ic, quantiles, summary,
     standardized, composites, predictions, coefficients, composite_ic,
-    model_ic, model_quantiles, model_backtest,
+    model_ic, model_quantiles, model_backtest, filings,
+    fundamental_characteristics, model_predictions, model_coefficients,
+    model_ics, model_backtests, model_oos_r2,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed))
 
 momentum = combined["Momentum (net)"]
