@@ -26,11 +26,14 @@ def _filing(period_end, available, book_equity, assets=100.0):
 
 def test_fundamentals_are_unavailable_before_publication():
     dates = pd.date_range("2020-01-31", periods=4, freq="ME")
-    prices = pd.DataFrame({"A": [10.0, 10.0, 10.0, 10.0]}, index=dates)
+    prices = pd.DataFrame({"A": [20.0, 20.0, 20.0, 20.0]}, index=dates)
+    market_prices = pd.DataFrame({"A": [10.0, 10.0, 10.0, 10.0]}, index=dates)
     filings = pd.DataFrame([
         _filing("2019-12-31", "2020-02-15", 40.0),
     ])
-    signals = build_pit_fundamental_characteristics(prices, filings)
+    signals = build_pit_fundamental_characteristics(
+        prices, filings, market_prices=market_prices
+    )
     assert np.isnan(signals["book_to_market"].loc[dates[0], "A"])
     assert signals["book_to_market"].loc[dates[1], "A"] == pytest.approx(0.4)
 
