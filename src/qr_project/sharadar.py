@@ -643,6 +643,9 @@ def fetch_sp500_membership_events(
     if ticker_master is not None:
         mapping = _ticker_identity_map(ticker_master)
         events["asset_id"] = events["ticker"].astype(str).str.upper().map(mapping)
+        events = events.loc[events["asset_id"].notna()].copy()
+        if events.empty or not events["action"].astype(str).str.lower().eq("historical").any():
+            raise ValueError("S&P 500 history could not be mapped to Sharadar permatickers.")
     return events
 
 
