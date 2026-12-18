@@ -636,6 +636,11 @@ with tab_multi:
 
 with tab_hypothesis:
     st.subheader("Predeclared empirical hypothesis suite")
+    if data_source == "Synthetic":
+        st.warning(
+            "Synthetic data is used to validate the research pipeline. "
+            "Its hypothesis results are not empirical evidence about equity markets."
+        )
     st.caption(
         "Fifteen hypotheses spanning classic factor effects, accounting information, "
         "network diffusion, and conditional market states. Mean rank-IC tests use "
@@ -707,9 +712,13 @@ with tab_hypothesis:
         st.plotly_chart(fig, use_container_width=True)
     with regime_right:
         regime_display = hypothesis_regimes.copy()
-        regime_display["Regime"] = np.where(
-            regime_display["high_volatility"].fillna(False),
-            "High volatility", "Normal volatility",
+        regime_display["Regime"] = np.select(
+            [
+                regime_display["high_volatility"].eq(True),
+                regime_display["high_volatility"].eq(False),
+            ],
+            ["High volatility", "Normal volatility"],
+            default="Insufficient history",
         )
         regime_counts = regime_display.groupby("Regime").size().reset_index(name="Months")
         fig = px.bar(
