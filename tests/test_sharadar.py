@@ -413,3 +413,37 @@ def test_corporate_action_fetch_maps_target_and_contra_tickers(monkeypatch):
 
     assert actions.loc[0, "asset_id"] == "PT:401"
     assert actions.loc[0, "contra_asset_id"] == "PT:402"
+
+
+def test_sp500_membership_mapping_rejects_unmapped_constituents(monkeypatch):
+    raw = pd.DataFrame([
+        {"date": "2020-03-31", "ticker": "AAA", "action": "historical"},
+        {"date": "2020-03-31", "ticker": "MISSING", "action": "historical"},
+    ])
+    master = pd.DataFrame([
+        {"table": "stocks", "ticker": "AAA", "permaticker": 501},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    with pytest.raises(ValueError, match="membership tickers missing"):
+        sharadar.fetch_sp500_membership_events(
+            "2020-01-01", "2020-12-31", api_key="sample",
+            ticker_master=master,
+        )
+
+
+def test_acquisition_mapping_rejects_unmapped_acquirer(monkeypatch):
+    raw = pd.DataFrame([{
+        "date": "2020-06-15", "ticker": "OLD", "action": "acquisitionstock",
+        "value": 0.5, "contraticker": "NEW",
+    }])
+    master = pd.DataFrame([
+        {"table": "stocks", "ticker": "OLD", "permaticker": 601},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    with pytest.raises(ValueError, match="Acquirer tickers missing"):
+        sharadar.fetch_sharadar_corporate_actions(
+            "2020-01-01", "2020-12-31", api_key="sample",
+            tickers=["OLD"], ticker_master=master,
+        )
