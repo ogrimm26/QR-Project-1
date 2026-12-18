@@ -114,3 +114,18 @@ def test_fundamental_builder_allows_universe_members_without_fundamental_rows():
 
     assert signals["book_to_market"]["A"].notna().any()
     assert signals["book_to_market"]["B"].isna().all()
+
+def test_filing_validation_allows_missing_sector_specific_fields():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    prices = pd.DataFrame({"A": [10.0, 11.0]}, index=dates)
+    filing = _filing("2019-12-31", "2020-02-15", 40.0)
+    filing["gross_profit"] = float("nan")
+    filing["operating_income"] = float("nan")
+    filing["total_debt"] = float("nan")
+
+    signals = build_pit_fundamental_characteristics(prices, pd.DataFrame([filing]))
+
+    assert signals["book_to_market"].loc[dates[1], "A"] == pytest.approx(0.4)
+    assert pd.isna(signals["gross_profitability"].loc[dates[1], "A"])
+    assert pd.isna(signals["return_on_assets"].loc[dates[1], "A"])
+    assert pd.isna(signals["leverage"].loc[dates[1], "A"])
