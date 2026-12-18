@@ -266,7 +266,7 @@ with tab_multi:
         if len(valid_model_ic) >= 5 else "N/A",
     )
     m3.metric(
-        "Model OOS Sharpe",
+        "Ridge OOS Sharpe",
         f"{performance_summary(model_returns)['Sharpe Ratio']:.2f}"
         if len(model_returns) >= 2 else "N/A",
     )
@@ -275,7 +275,8 @@ with tab_multi:
     left, right = st.columns(2)
     with left:
         ic_plot = composite_ic.copy()
-        ic_plot["Ridge model"] = model_ic
+        for model_name, model_series in model_ics.items():
+            ic_plot[model_name] = model_series
         fig = px.line(
             ic_plot, x=ic_plot.index, y=ic_plot.columns,
             title="Monthly rank IC by characteristic group",
@@ -286,7 +287,10 @@ with tab_multi:
     with right:
         wealth = pd.DataFrame({
             "Momentum baseline": combined["Momentum (net)"],
-            "Ridge multi-factor": model_backtest["net_return"],
+            **{
+                f"{name} multi-factor": frame["net_return"]
+                for name, frame in model_backtests.items()
+            },
         }).dropna()
         if not wealth.empty:
             fig = px.line(
@@ -322,24 +326,70 @@ with tab_multi:
     )
     fig.update_layout(yaxis_tickformat=".2%")
     st.plotly_chart(fig, use_container_width=True)
-    model_summary = performance_summary(model_returns) if len(model_returns) >= 2 else {}
-    if model_summary:
-        st.dataframe(
-            pd.DataFrame([model_summary], index=["Ridge multi-factor"]).style.format({
-                "CAGR": "{:.2%}", "Annualised Volatility": "{:.2%}",
-                "Sharpe Ratio": "{:.2f}", "Maximum Drawdown": "{:.2%}",
-                "Total Return": "{:.2%}",
-            }),
-            use_container_width=True,
-        )
+    st.subheader("Walk-forward model comparison")
+    comparison_rows = []
+    for model_name, frame in model_backtests.items():
+        sample = frame["net_return"].dropna()
+        stats = performance_summary(sample) if len(sample) >= 2 else {}
+        comparison_rows.append({
+            "Model": model_name,
+            "OOS R²": model_oos_r2[model_name],
+            "Mean rank IC": model_ics[model_name].mean(),
+            "CAGR": stats.get("CAGR", np.nan),
+            "Volatility": stats.get("Annualised Volatility", np.nan),
+            "Sharpe": stats.get("Sharpe Ratio", np.nan),
+            "Max drawdown": stats.get("Maximum Drawdown", np.nan),
+            "Months": len(sample),
+        })
+    comparison = pd.DataFrame(comparison_rows).set_index("Model")
+    st.dataframe(
+        comparison.style.format({
+            "OOS R²": "{:.3f}", "Mean rank IC": "{:.3f}",
+            "CAGR": "{:.2%}", "Volatility": "{:.2%}",
+            "Sharpe": "{:.2f}", "Max drawdown": "{:.2%}",
+        }),
+        use_container_width=True,
+    )
+
+    st.subheader("Point-in-time fundamentals audit")
+    initial_filings = filings.loc[filings["revision"] == 0].copy()
+    initial_filings["reporting_lag_days"] = (
+        initial_filings["available_date"] - initial_filings["fiscal_period_end"]
+    ).dt.days
+    revision_rate = float((filings["revision"] > 0).mean())
+    f1, f2, f3 = st.columns(3)
+    f1.metric("Median reporting lag", f"{initial_filings['reporting_lag_days'].median():.0f} days")
+    f2.metric("Revised vintages", f"{revision_rate:.1%}")
+    f3.metric("Filing records", f"{len(filings):,}")
+    coverage = pd.DataFrame({
+        name: frame.notna().mean(axis=1)
+        for name, frame in fundamental_characteristics.items()
+    })
+    fig = px.line(
+        coverage, x=coverage.index, y=coverage.columns,
+        title="Cross-sectional availability of fundamental signals",
+    )
+    fig.update_layout(yaxis_tickformat=".0%")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        "At each formation date, each fiscal-period observation is selected from "
+        "the latest vintage published on or before that date. Later revisions "
+        "cannot alter earlier historical signals."
+    )
     st.download_button(
         "Download multi-factor research outputs",
         data=pd.concat(
             [
-                predictions.add_prefix("prediction_"),
+                pd.concat(
+                    {name: frame.add_prefix("prediction_") for name, frame in model_predictions.items()},
+                    axis=1,
+                ),
                 composite_ic.add_prefix("rank_ic_"),
-                coefficients.add_prefix("ridge_beta_"),
-                model_ic.rename("model_rank_ic"),
+                pd.concat(
+                    {name: frame.add_prefix("beta_") for name, frame in model_coefficients.items()},
+                    axis=1,
+                ),
+                pd.DataFrame(model_ics),
             ],
             axis=1,
         ).to_csv().encode("utf-8"),
@@ -348,8 +398,9 @@ with tab_multi:
     )
     st.caption(
         "The model is a research baseline, not a production forecasting system. "
-        "The rolling ridge fit uses a fixed 60-month lookback, 24-month minimum "
-        "history and L2 penalty 10.0; these are exposed in code for reproducibility."
+        "All models use a 60-month rolling window and at least 24 prior usable "
+        "months. Ridge alpha=10; Elastic Net alpha=0.0005 and L1 ratio=0.5; "
+        "Fama–MacBeth averages prior monthly OLS slopes."
     )
 
 with tab_risk:
