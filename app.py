@@ -26,6 +26,7 @@ from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
     fetch_sp500_membership_events, sp500_membership_mask,
+    fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
 )
 
 st.set_page_config(
@@ -82,7 +83,7 @@ with st.sidebar:
     elif data_source == "SEC EDGAR + market prices":
         st.caption("SEC filings + adjusted market prices. US issuers only; set a descriptive SEC User-Agent with your contact email.")
     else:
-        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe.")
+        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe. Missing returns on held positions are rejected unless a terminal event supports the documented last-trade liquidation convention.")
 
 @st.cache_data(show_spinner=False)
 def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe):
@@ -119,6 +120,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             prices, market_prices = fetch_sharadar_monthly_price_panels(
                 tickers, start, end, api_key=sharadar_api_key
             )
+            corporate_actions = fetch_sharadar_corporate_actions(
+                start, end, api_key=sharadar_api_key, tickers=tickers
+            )
             filings = fetch_sharadar_filings(
                 tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end
             )
@@ -126,6 +130,14 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 universe_mask = sp500_membership_mask(
                     prices.index, prices.columns, membership_events
                 )
+            # Restrict eligibility to securities with a contemporaneous price.
+            # Delisted securities remain in earlier rows and leave after their
+            # last-trade month; no future survivor list is imposed retrospectively.
+            price_availability = prices.notna()
+            universe_mask = (
+                price_availability if universe_mask is None
+                else universe_mask & price_availability
+            )
         else:
             tickers = list(dict.fromkeys(
                 ticker.strip().upper()
@@ -136,6 +148,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
             filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
     returns = prices.pct_change(fill_method=None)
+    if data_source == "Sharadar (point-in-time)":
+        returns = apply_last_trade_liquidation(returns, corporate_actions)
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
     if universe_mask is not None:
