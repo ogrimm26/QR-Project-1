@@ -613,6 +613,7 @@ def fetch_sp500_membership_events(
     end: str,
     *,
     api_key: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Fetch S&P 500 membership events and quarterly historical snapshots."""
     start_date = pd.Timestamp(start).normalize()
@@ -639,6 +640,9 @@ def fetch_sp500_membership_events(
             if events.empty else
             f"S&P 500 membership response missing columns: {sorted(missing)}"
         )
+    if ticker_master is not None:
+        mapping = _ticker_identity_map(ticker_master)
+        events["asset_id"] = events["ticker"].astype(str).str.upper().map(mapping)
     return events
 
 
@@ -657,7 +661,8 @@ def sp500_members_as_of(
     frame = events.copy()
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
     frame["action"] = frame["action"].astype(str).str.lower()
-    frame["ticker"] = frame["ticker"].astype(str).str.upper()
+    identity_column = "asset_id" if "asset_id" in frame.columns else "ticker"
+    frame[identity_column] = frame[identity_column].astype(str).str.upper()
     target = pd.Timestamp(as_of).normalize()
     snapshots = frame.loc[
         (frame["action"] == "historical") & (frame["date"] <= target)
@@ -668,18 +673,19 @@ def sp500_members_as_of(
         )
     anchor_date = snapshots["date"].max()
     members = set(snapshots.loc[
-        snapshots["date"] == anchor_date, "ticker"
+        snapshots["date"] == anchor_date, identity_column
     ])
     changes = frame.loc[
         (frame["date"] > anchor_date)
         & (frame["date"] <= target)
         & frame["action"].isin(["added", "removed"])
-    ].sort_values(["date", "action", "ticker"])
+    ].sort_values(["date", "action", identity_column])
     for row in changes.itertuples(index=False):
+        identity = getattr(row, identity_column)
         if row.action == "added":
-            members.add(row.ticker)
+            members.add(identity)
         elif row.action == "removed":
-            members.discard(row.ticker)
+            members.discard(identity)
     return members
 
 
