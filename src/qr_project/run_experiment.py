@@ -20,7 +20,7 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
     benchmark_weights = equal_weight_benchmark(monthly_returns)
 
     momentum = backtest(monthly_returns, momentum_weights, cost_bps=10.0)
-    benchmark = backtest(monthly_returns, benchmark_weights, cost_bps=0.0)
+    benchmark = backtest(monthly_returns, benchmark_weights, cost_bps=10.0)
     results = pd.DataFrame({
         "Momentum (net)": momentum["net_return"],
         "Equal Weight": benchmark["net_return"],
