@@ -70,15 +70,24 @@ def _unit_for(units: dict, tag: str, field: str) -> list[dict]:
 
 
 def _period_value(
-    facts: dict, tags: tuple[str, ...], field: str, accession: str, end: str
+    facts: dict, tags: tuple[str, ...], field: str, accession: str, end: str,
+    filed: str | None = None,
 ):
     """Find a fact for one accession/period; avoid silently mixing filings."""
     for tag in tags:
         for unit, observations in facts.get(tag, {}).get("units", {}).items():
-            candidates = [
-                obs for obs in observations
-                if obs.get("accn") == accession and obs.get("end") == end
-            ]
+            if field == "shares_outstanding":
+                candidates = [
+                    obs for obs in observations
+                    if obs.get("accn") == accession and "start" not in obs
+                    and (filed is None or obs.get("end", "") <= filed)
+                ]
+                candidates.sort(key=lambda obs: obs.get("end", ""))
+            else:
+                candidates = [
+                    obs for obs in observations
+                    if obs.get("accn") == accession and obs.get("end") == end
+                ]
             if field in DURATION_FIELDS:
                 candidates = [
                     obs for obs in candidates
@@ -129,7 +138,7 @@ def company_facts_to_filings(
     for (accession, end, filed), metadata in sorted(filings.items(), key=lambda x: (x[0][2], x[0][1])):
         values = {}
         for field, tags in CONCEPTS.items():
-            values[field] = _period_value(facts_root, tags, field, accession, end)
+            values[field] = _period_value(facts_root, tags, field, accession, end, filed)
         current_debt = values.pop("total_debt")
         noncurrent_debt = values.pop("long_term_debt_noncurrent")
         if current_debt is None and noncurrent_debt is None:
