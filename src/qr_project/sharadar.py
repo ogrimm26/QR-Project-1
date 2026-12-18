@@ -422,8 +422,20 @@ def sp500_membership_mask(
     dates = pd.DatetimeIndex(pd.to_datetime(formation_dates)).normalize()
     symbols = pd.Index([str(t).upper() for t in tickers])
     mask = pd.DataFrame(False, index=dates, columns=symbols)
+    history = events.copy()
+    history["date"] = pd.to_datetime(history["date"], errors="coerce")
+    snapshots = history.loc[
+        history["action"].astype(str).str.lower().eq("historical"), "date"
+    ].dropna()
+    if snapshots.empty:
+        return mask
+    first_snapshot = snapshots.min()
     for date in dates:
-        members = sp500_members_as_of(events, date)
+        # A sample-key window may begin after the requested backtest start.
+        # Do not invent membership before the first available full snapshot.
+        if date < first_snapshot:
+            continue
+        members = sp500_members_as_of(history, date)
         mask.loc[date, symbols.intersection(list(members))] = True
     return mask
 
