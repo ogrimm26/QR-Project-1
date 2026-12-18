@@ -27,7 +27,8 @@ from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
     fetch_sp500_membership_events, sp500_membership_mask,
     fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
-    apply_terminal_event_mask,
+    apply_terminal_event_mask, fetch_sharadar_daily_unadjusted_closes,
+    apply_acquisition_consideration,
 )
 
 st.set_page_config(
@@ -161,6 +162,27 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     returns = prices.pct_change(fill_method=None)
     if data_source == "Sharadar (point-in-time)":
         returns = apply_last_trade_liquidation(returns, corporate_actions)
+        acquisition_terms = corporate_actions.loc[
+            corporate_actions["action"].astype(str).str.lower().isin(
+                ["acquisitioncash", "acquisitionstock"]
+            )
+        ]
+        if not acquisition_terms.empty:
+            daily_tickers = set(
+                acquisition_terms["ticker"].dropna().astype(str).str.upper()
+            )
+            stock_terms = acquisition_terms.loc[
+                acquisition_terms["action"].astype(str).str.lower().eq("acquisitionstock")
+            ]
+            daily_tickers.update(
+                stock_terms["contraticker"].dropna().astype(str).str.upper()
+            )
+            daily_closes = fetch_sharadar_daily_unadjusted_closes(
+                sorted(daily_tickers), start, end, api_key=sharadar_api_key
+            )
+            returns = apply_acquisition_consideration(
+                returns, acquisition_terms, daily_closes
+            )
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
     if universe_mask is not None:
