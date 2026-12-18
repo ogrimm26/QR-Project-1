@@ -27,7 +27,7 @@ def _standardized(dates, assets, seed=11):
 
 def _filings(assets, dates):
     rows = []
-    periods = pd.date_range("2019-03-31", periods=8, freq="QE")
+    periods = pd.date_range("2020-03-31", periods=8, freq="QE")
     for j, asset in enumerate(assets):
         for i, period in enumerate(periods):
             roa = 0.04 + 0.002 * i + 0.001 * j
@@ -77,8 +77,8 @@ def test_hypothesis_features_preserve_point_in_time_filing_revisions():
         prices, returns, standardized, filings
     )
 
-    before_revision = dates[25]
-    after_revision = dates[28]
+    before_revision = dates[11]
+    after_revision = dates[14]
     assert pd.isna(
         panels["filing_revision_surprise"].loc[before_revision, assets[0]]
     )
@@ -113,11 +113,11 @@ def test_future_filing_revision_cannot_change_earlier_features():
     )
 
     pd.testing.assert_series_equal(
-        base["filing_revision_surprise"].loc[dates[25]],
-        changed["filing_revision_surprise"].loc[dates[25]],
+        base["filing_revision_surprise"].loc[dates[11]],
+        changed["filing_revision_surprise"].loc[dates[11]],
     )
     assert changed["filing_revision_surprise"].loc[
-        dates[30], assets[0]
+        dates[16], assets[0]
     ] != base["filing_revision_surprise"].loc[dates[30], assets[0]]
 
 
