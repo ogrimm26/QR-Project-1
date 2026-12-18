@@ -366,7 +366,7 @@ def test_terminal_events_and_membership_replay_use_permatickers():
 
     eligible = pd.DataFrame({"PT:201": [True, True]}, index=dates)
     actions = pd.DataFrame([{
-        "date": "2020-04-15", "ticker": "OLD", "asset_id": "PT:201",
+        "date": "2020-05-15", "ticker": "OLD", "asset_id": "PT:201",
         "action": "delisted",
     }])
     terminal = sharadar.apply_terminal_event_mask(eligible, actions)
