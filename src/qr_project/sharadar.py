@@ -113,6 +113,87 @@ def fetch_ticker_master(
     )
 
 
+def _permaticker_key(value) -> str:
+    """Return a stable, namespaced security identifier."""
+    if pd.isna(value):
+        raise ValueError("Sharadar permaticker cannot be missing.")
+    numeric = pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0]
+    token = str(int(numeric)) if pd.notna(numeric) and float(numeric).is_integer() else str(value).strip()
+    return f"PT:{token}"
+
+
+def _ticker_identity_map(ticker_master: pd.DataFrame) -> dict[str, str]:
+    required = {"ticker", "permaticker"}
+    missing = required.difference(ticker_master.columns)
+    if missing:
+        raise ValueError(f"ticker_master missing columns: {sorted(missing)}")
+    master = ticker_master.copy()
+    if "table" in master:
+        master = master.loc[master["table"].astype(str).str.upper().eq("SEP")]
+    master["ticker"] = master["ticker"].astype(str).str.upper().str.strip()
+    master["asset_id"] = master["permaticker"].map(_permaticker_key)
+    pairs = master[["ticker", "asset_id"]].drop_duplicates()
+    conflicts = pairs.groupby("ticker")["asset_id"].nunique()
+    if (conflicts > 1).any():
+        bad = conflicts[conflicts > 1].index.tolist()[:5]
+        raise ValueError(f"Ticker master maps symbols to multiple permatickers: {bad}")
+    return pairs.drop_duplicates("ticker").set_index("ticker")["asset_id"].to_dict()
+
+
+def map_tickers_to_permatickers(
+    tickers: list[str], ticker_master: pd.DataFrame
+) -> dict[str, str]:
+    """Map current Sharadar ticker labels to stable security identifiers."""
+    mapping = _ticker_identity_map(ticker_master)
+    symbols = list(dict.fromkeys(str(t).strip().upper() for t in tickers if str(t).strip()))
+    missing = sorted(set(symbols).difference(mapping))
+    if missing:
+        raise ValueError(f"Tickers missing from Sharadar SEP securities master: {missing[:10]}")
+    return {symbol: mapping[symbol] for symbol in symbols}
+
+
+def common_stock_universe(
+    ticker_master: pd.DataFrame,
+    *,
+    include_adrs: bool = True,
+    include_canadian: bool = True,
+) -> pd.DataFrame:
+    """Select active and delisted primary common-stock securities from SEP metadata."""
+    required = {"ticker", "permaticker", "category"}
+    missing = required.difference(ticker_master.columns)
+    if missing:
+        raise ValueError(f"ticker_master missing columns: {sorted(missing)}")
+    frame = ticker_master.copy()
+    if "table" in frame:
+        frame = frame.loc[frame["table"].astype(str).str.upper().eq("SEP")]
+    category = frame["category"].astype(str).str.lower()
+    keep = category.str.contains("common stock", regex=False)
+    keep &= ~category.str.contains("secondary class", regex=False)
+    if not include_adrs:
+        keep &= ~category.str.startswith("adr ")
+    if not include_canadian:
+        keep &= ~category.str.startswith("canadian ")
+    frame = frame.loc[keep].copy()
+    frame["ticker"] = frame["ticker"].astype(str).str.upper().str.strip()
+    frame["asset_id"] = frame["permaticker"].map(_permaticker_key)
+    return frame.drop_duplicates("asset_id").sort_values("ticker").reset_index(drop=True)
+
+
+def _mapped_asset_column(
+    frame: pd.DataFrame, ticker_master: pd.DataFrame, source: str, target: str
+) -> pd.DataFrame:
+    output = frame.copy()
+    mapping = _ticker_identity_map(ticker_master)
+    symbols = output[source].astype(str).str.upper().str.strip()
+    output[target] = symbols.map(mapping)
+    missing = output.loc[output[target].isna(), source].dropna().astype(str).unique()
+    if len(missing):
+        raise ValueError(
+            f"Sharadar securities master has no permaticker for {source}: {missing[:10].tolist()}"
+        )
+    return output
+
+
 def fetch_sharadar_filings(
     tickers: list[str],
     *,
