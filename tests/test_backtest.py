@@ -133,3 +133,21 @@ def test_long_short_backtest_rejects_missing_short_position_return():
 
     with pytest.raises(ValueError, match="missing return for held asset SHORT"):
         backtest_long_short(returns, weights)
+
+
+
+def test_long_short_weights_keeps_one_asset_per_sleeve_for_small_quantiles():
+    from qr_project.backtest import long_short_weights
+
+    dates = pd.date_range("2020-01-31", periods=1, freq="ME")
+    signal = pd.DataFrame(
+        [list(range(10))],
+        index=dates,
+        columns=[f"A{i}" for i in range(10)],
+    )
+
+    weights = long_short_weights(signal, quantile=0.05)
+
+    assert (weights.loc[dates[0]] != 0.0).sum() == 2
+    assert weights.loc[dates[0]].sum() == pytest.approx(0.0)
+    assert weights.loc[dates[0]].abs().sum() == pytest.approx(2.0)
