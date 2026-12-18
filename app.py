@@ -48,7 +48,7 @@ st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHE
 with st.sidebar:
     st.header("Experiment controls")
     data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices"])
-    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, GOOGL, JPM, XOM, WMT, COST, META, NVDA", disabled=data_source == "Synthetic")
+    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, GOOGL, XOM, WMT, COST, META, NVDA, TSLA", disabled=data_source == "Synthetic")
     sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source == "Synthetic", help="Example: QRResearch your.name@example.com")
     n_assets = st.slider("Universe size", 10, 100, 30, 5)
     years = st.slider("History (years)", 5, 20, 10)
