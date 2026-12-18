@@ -262,19 +262,32 @@ def walk_forward_model_comparison(
 def cross_sectional_oos_r2(
     predictions: pd.DataFrame, realised_returns: pd.DataFrame
 ) -> float:
-    """Pooled OOS R² versus the date-specific cross-sectional mean benchmark."""
+    """Pooled OOS R² versus each date's eligible-universe mean-return benchmark."""
     if not predictions.index.equals(realised_returns.index) or not predictions.columns.equals(
         realised_returns.columns
     ):
         raise ValueError("predictions and realised_returns must have identical axes")
-    actual = realised_returns.sub(realised_returns.mean(axis=1), axis=0)
-    pair = pd.concat(
-        {"prediction": predictions.stack(), "actual": actual.stack()}, axis=1
-    ).dropna()
-    if pair.empty:
+
+    squared_errors = 0.0
+    benchmark_sum_squares = 0.0
+    observations = 0
+    for date in predictions.index:
+        pair = pd.concat(
+            [
+                predictions.loc[date].rename("prediction"),
+                realised_returns.loc[date].rename("actual"),
+            ],
+            axis=1,
+        ).replace([np.inf, -np.inf], np.nan).dropna()
+        if pair.empty:
+            continue
+        demeaned = pair["actual"] - pair["actual"].mean()
+        squared_errors += float(
+            np.square(pair["actual"] - pair["prediction"]).sum()
+        )
+        benchmark_sum_squares += float(np.square(demeaned).sum())
+        observations += len(pair)
+
+    if observations == 0 or benchmark_sum_squares <= 0:
         return float("nan")
-    denominator = float(np.square(pair["actual"]).sum())
-    if denominator <= 0:
-        return float("nan")
-    numerator = float(np.square(pair["actual"] - pair["prediction"]).sum())
-    return 1.0 - numerator / denominator
+    return 1.0 - squared_errors / benchmark_sum_squares
