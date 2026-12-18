@@ -15,6 +15,7 @@ from qr_project.hypotheses import (
     evaluate_hypothesis_suite,
     run_hypothesis_suite,
     _hac_mean_irregular,
+    _bh_adjust,
 )
 
 
@@ -261,3 +262,11 @@ def test_full_hypothesis_suite_runs_on_synthetic_research_pipeline():
     assert set(summary["Status"]).issubset({
         "Supported", "Not supported", "Insufficient evidence",
     })
+
+
+def test_fdr_adjustment_keeps_predeclared_family_size_when_a_test_is_missing():
+    adjusted = _bh_adjust([0.01, np.nan, 0.03])
+
+    assert adjusted[0] == pytest.approx(0.03)
+    assert np.isnan(adjusted[1])
+    assert adjusted[2] == pytest.approx(0.045)
