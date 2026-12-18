@@ -17,6 +17,12 @@ import pandas as pd
 API_BASE = "https://api.sharadar.com/v1.0/data"
 SAMPLE_API_KEY = "test-api-key"
 PAGE_SIZE = 10_000
+TICKER_BATCH_SIZE = 50
+
+
+def _ticker_batches(tickers: list[str], size: int = TICKER_BATCH_SIZE):
+    for offset in range(0, len(tickers), size):
+        yield tickers[offset:offset + size]
 
 FUNDAMENTAL_FIELDS = (
     "ticker,date,reportperiod,dimension,equity,assets,revenue,gp,opinc,"
@@ -124,20 +130,25 @@ def fetch_sharadar_filings(
     if not symbols:
         raise ValueError("Enter at least one ticker symbol.")
 
-    raw = _fetch_table(
-        "fundamentals",
-        api_key=api_key,
-        params={
-            "ticker": ",".join(symbols),
-            "dimension": dimension,
-            "fields": FUNDAMENTAL_FIELDS,
-            **({"from": start} if start else {}),
-            **({"to": end} if end else {}),
-            "sort": "date.asc",
-        },
-    )
-    if raw.empty:
+    batches = []
+    for batch in _ticker_batches(symbols):
+        raw_batch = _fetch_table(
+            "fundamentals",
+            api_key=api_key,
+            params={
+                "ticker": ",".join(batch),
+                "dimension": dimension,
+                "fields": FUNDAMENTAL_FIELDS,
+                **({"from": start} if start else {}),
+                **({"to": end} if end else {}),
+                "sort": "date.asc",
+            },
+        )
+        if not raw_batch.empty:
+            batches.append(raw_batch)
+    if not batches:
         raise ValueError("Sharadar returned no fundamental observations.")
+    raw = pd.concat(batches, ignore_index=True).drop_duplicates()
 
     required = {
         "ticker", "date", "reportperiod", "equity", "assets", "revenue",
@@ -206,19 +217,24 @@ def fetch_sharadar_monthly_price_panels(
     ))
     if not symbols:
         raise ValueError("Enter at least one ticker symbol.")
-    raw = _fetch_table(
-        "stocks",
-        api_key=api_key,
-        params={
-            "ticker": ",".join(symbols),
-            "from": start,
-            "to": end,
-            "fields": PRICE_FIELDS,
-            "sort": "date.asc",
-        },
-    )
-    if raw.empty:
+    batches = []
+    for batch in _ticker_batches(symbols):
+        raw_batch = _fetch_table(
+            "stocks",
+            api_key=api_key,
+            params={
+                "ticker": ",".join(batch),
+                "from": start,
+                "to": end,
+                "fields": PRICE_FIELDS,
+                "sort": "date.asc",
+            },
+        )
+        if not raw_batch.empty:
+            batches.append(raw_batch)
+    if not batches:
         raise ValueError("Sharadar returned no stock-price observations.")
+    raw = pd.concat(batches, ignore_index=True).drop_duplicates()
     required = {"ticker", "date", "closeadj", "closeunadj"}
     missing = required.difference(raw.columns)
     if missing:
@@ -240,15 +256,18 @@ def fetch_sharadar_monthly_price_panels(
 
     adjusted_monthly = month_end(adjusted)
     unadjusted_monthly = month_end(unadjusted)
-    missing_symbols = sorted(set(symbols).difference(adjusted_monthly.columns))
-    if missing_symbols:
-        raise ValueError(
-            f"Missing adjusted price history for: {', '.join(missing_symbols)}"
-        )
-    adjusted_monthly = adjusted_monthly.reindex(columns=symbols).dropna(how="any")
-    unadjusted_monthly = unadjusted_monthly.reindex(
-        index=adjusted_monthly.index, columns=symbols
+    if adjusted_monthly.empty:
+        raise ValueError("Sharadar returned no monthly adjusted prices.")
+    month_ends = pd.date_range(
+        pd.Timestamp(start).to_period("M").to_timestamp("M"),
+        pd.Timestamp(end).to_period("M").to_timestamp("M"),
+        freq="ME",
     )
+    adjusted_monthly = adjusted_monthly.reindex(index=month_ends, columns=symbols)
+    unadjusted_monthly = unadjusted_monthly.reindex(index=month_ends, columns=symbols)
+    if adjusted_monthly.notna().sum().sum() == 0:
+        raise ValueError("No adjusted prices fall within the requested date range.")
+    # Preserve IPO and delisting gaps; do not invent returns by forward-filling.
     return adjusted_monthly, unadjusted_monthly
 
 
@@ -350,6 +369,22 @@ def sp500_members_as_of(
         elif row.action == "removed":
             members.discard(row.ticker)
     return members
+
+
+
+def sp500_membership_mask(
+    formation_dates: pd.DatetimeIndex | list,
+    tickers: list[str] | pd.Index,
+    events: pd.DataFrame,
+) -> pd.DataFrame:
+    """Boolean eligibility panel: membership effective at each formation date."""
+    dates = pd.DatetimeIndex(pd.to_datetime(formation_dates)).normalize()
+    symbols = pd.Index([str(t).upper() for t in tickers])
+    mask = pd.DataFrame(False, index=dates, columns=symbols)
+    for date in dates:
+        members = sp500_members_as_of(events, date)
+        mask.loc[date, symbols.intersection(list(members))] = True
+    return mask
 
 
 def fetch_sp500_universe_history(
