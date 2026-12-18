@@ -110,7 +110,7 @@ def _period_value(
 
 
 def company_facts_to_filings(
-    companyfacts: dict, ticker: str, *, include_forms: tuple[str, ...] = ("10-Q", "10-K", "20-F", "40-F")
+    companyfacts: dict, ticker: str, *, include_forms: tuple[str, ...] = ("10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
 ) -> pd.DataFrame:
     """Convert SEC Company Facts into the project's filing-vintage schema.
 
