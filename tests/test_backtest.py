@@ -45,3 +45,90 @@ def test_equal_weight_benchmark_respects_eligibility():
 
     assert result.loc[dates[0], "A"] == pytest.approx(1.0)
     assert result.loc[dates[0], "B"] == 0.0
+
+
+
+def test_long_short_weights_are_dollar_neutral_and_gross_two():
+    from qr_project.backtest import long_short_weights
+
+    dates = pd.date_range("2020-01-31", periods=1, freq="ME")
+    signal = pd.DataFrame(
+        [[-2.0, -1.0, 0.0, 1.0, 2.0]],
+        index=dates,
+        columns=list("ABCDE"),
+    )
+
+    weights = long_short_weights(signal, quantile=0.20)
+
+    assert weights.loc[dates[0], "A"] == pytest.approx(-1.0)
+    assert weights.loc[dates[0], "E"] == pytest.approx(1.0)
+    assert weights.loc[dates[0]].sum() == pytest.approx(0.0)
+    assert weights.loc[dates[0]].abs().sum() == pytest.approx(2.0)
+
+
+def test_long_short_weights_respects_eligibility_and_skips_too_small_cross_sections():
+    from qr_project.backtest import long_short_weights
+
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    signal = pd.DataFrame(
+        [[100.0, 3.0, 2.0, 1.0, -100.0], [1.0, float("nan"), float("nan"), float("nan"), float("nan")]],
+        index=dates,
+        columns=list("ABCDE"),
+    )
+    eligible = pd.DataFrame(
+        [[False, True, True, True, False], [True, True, True, True, True]],
+        index=dates,
+        columns=signal.columns,
+    )
+
+    weights = long_short_weights(signal, quantile=0.25, eligible=eligible)
+
+    assert weights.loc[dates[0], "A"] == 0.0
+    assert weights.loc[dates[0], "E"] == 0.0
+    assert weights.loc[dates[0]].sum() == pytest.approx(0.0)
+    assert weights.loc[dates[1]].abs().sum() == 0.0
+
+
+def test_long_short_backtest_uses_prior_weights_and_charges_initial_deployment():
+    from qr_project.backtest import backtest_long_short
+
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame(
+        [[1.0, -1.0], [1.0, -1.0]],
+        index=dates,
+        columns=["LONG", "SHORT"],
+    )
+    returns = pd.DataFrame(
+        [[0.0, 0.0], [0.10, -0.05]],
+        index=dates,
+        columns=weights.columns,
+    )
+
+    result = backtest_long_short(returns, weights, cost_bps=10.0)
+
+    assert result.loc[dates[0], "gross_return"] == pytest.approx(0.0)
+    assert result.loc[dates[1], "gross_return"] == pytest.approx(0.15)
+    assert result.loc[dates[0], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[1], "turnover"] == pytest.approx(0.0)
+    assert result.loc[dates[1], "net_return"] == pytest.approx(0.15)
+    assert result.loc[dates[1], "net_exposure"] == pytest.approx(0.0)
+    assert result.loc[dates[1], "gross_exposure"] == pytest.approx(2.0)
+
+
+def test_long_short_backtest_rejects_missing_short_position_return():
+    from qr_project.backtest import backtest_long_short
+
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame(
+        [[1.0, -1.0], [0.0, 0.0]],
+        index=dates,
+        columns=["LONG", "SHORT"],
+    )
+    returns = pd.DataFrame(
+        [[0.0, 0.0], [0.10, float("nan")]],
+        index=dates,
+        columns=weights.columns,
+    )
+
+    with pytest.raises(ValueError, match="missing return for held asset SHORT"):
+        backtest_long_short(returns, weights)
