@@ -109,6 +109,60 @@ def generate_synthetic_filings(
     ).reset_index(drop=True)
 
 
+def validate_filings(
+    filings: pd.DataFrame, required_assets: list[str] | None = None
+) -> pd.DataFrame:
+    """Validate and normalise a provider-neutral point-in-time filing table.
+
+    Required fields distinguish fiscal_period_end from available_date and
+    retain separate vintages for the same asset/fiscal period.
+    """
+    required = {
+        "asset", "fiscal_period_end", "available_date", "revision",
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    }
+    missing = required.difference(filings.columns)
+    if missing:
+        raise ValueError(f"filings missing columns: {sorted(missing)}")
+    clean = filings.copy()
+    clean["fiscal_period_end"] = pd.to_datetime(
+        clean["fiscal_period_end"], errors="coerce"
+    )
+    clean["available_date"] = pd.to_datetime(
+        clean["available_date"], errors="coerce"
+    )
+    if clean[["fiscal_period_end", "available_date"]].isna().any().any():
+        raise ValueError("filing dates must be valid")
+    if (clean["available_date"] < clean["fiscal_period_end"]).any():
+        raise ValueError("a filing cannot be available before its fiscal period end")
+    if clean.duplicated(["asset", "fiscal_period_end", "available_date"]).any():
+        raise ValueError("duplicate filing vintage for asset and fiscal period")
+    numeric = [
+        "revision", "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    ]
+    for field in numeric:
+        clean[field] = pd.to_numeric(clean[field], errors="coerce")
+    if clean[numeric].isna().any().any() or not np.isfinite(
+        clean[numeric].to_numpy(dtype=float)
+    ).all():
+        raise ValueError("fundamental values must be finite numeric values")
+    if (clean["total_assets"] <= 0).any() or (clean["shares_outstanding"] <= 0).any():
+        raise ValueError("total_assets and shares_outstanding must be positive")
+    if (clean["revision"] < 0).any() or not np.equal(
+        clean["revision"], np.floor(clean["revision"])
+    ).all():
+        raise ValueError("revision numbers must be non-negative integers")
+    if required_assets is not None and not set(required_assets).issubset(
+        set(clean["asset"])
+    ):
+        raise ValueError("filings must cover every required asset")
+    return clean.sort_values(
+        ["asset", "fiscal_period_end", "available_date"]
+    ).reset_index(drop=True)
+
+
 def _latest_known_vintages(
     filings: pd.DataFrame, formation_date: pd.Timestamp
 ) -> pd.DataFrame:
@@ -130,18 +184,9 @@ def build_pit_fundamental_characteristics(
     For each formation date, each fiscal period is represented by its latest
     revision published by that date. No filing with available_date > t is used.
     """
-    required = {
-        "asset", "fiscal_period_end", "available_date", "revision",
-        "book_equity", "total_assets", "revenue", "gross_profit",
-        "operating_income", "total_debt", "shares_outstanding",
-    }
-    missing = required.difference(filings.columns)
-    if missing:
-        raise ValueError(f"filings missing columns: {sorted(missing)}")
     if prices.empty or not prices.index.is_monotonic_increasing:
         raise ValueError("prices must have a non-empty increasing date index")
-    if not set(prices.columns).issubset(set(filings["asset"])):
-        raise ValueError("filings must cover every price asset")
+    filings = validate_filings(filings, required_assets=list(prices.columns))
 
     output = {
         name: pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
