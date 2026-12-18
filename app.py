@@ -62,8 +62,14 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     strategy = backtest(returns, weights, cost_bps=cost_bps)
     benchmark_weights = equal_weight_benchmark(returns)
     benchmark = backtest(returns, benchmark_weights, cost_bps=cost_bps)
-    strategy_active = weights.shift(1).fillna(0.0).sum(axis=1) > 0
-    benchmark_active = benchmark_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    strategy_active = (
+        (weights.shift(1).fillna(0.0).sum(axis=1) > 0)
+        | (weights.sum(axis=1) > 0)
+    )
+    benchmark_active = (
+        (benchmark_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
+        | (benchmark_weights.sum(axis=1) > 0)
+    )
     strategy["net_return"] = strategy["net_return"].where(strategy_active)
     benchmark["net_return"] = benchmark["net_return"].where(benchmark_active)
     ic = information_coefficients(signal, realised)
@@ -87,7 +93,10 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     )
     model_weights = top_quantile_weights(predictions, quantile=quantile)
     model_backtest = backtest(returns, model_weights, cost_bps=cost_bps)
-    model_active = model_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    model_active = (
+        (model_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
+        | (model_weights.sum(axis=1) > 0)
+    )
     model_backtest["net_return"] = model_backtest["net_return"].where(model_active)
 
     combined = pd.DataFrame({
