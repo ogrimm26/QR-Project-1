@@ -93,7 +93,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 tickers, start, end, api_key=sharadar_api_key
             )
             filings = fetch_sharadar_filings(
-                tickers, api_key=sharadar_api_key, dimension="ARQ"
+                tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end
             )
         else:
             prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
