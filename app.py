@@ -58,6 +58,10 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     strategy = backtest(returns, weights, cost_bps=cost_bps)
     benchmark_weights = equal_weight_benchmark(returns)
     benchmark = backtest(returns, benchmark_weights, cost_bps=0)
+    strategy_active = weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    benchmark_active = benchmark_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    strategy["net_return"] = strategy["net_return"].where(strategy_active)
+    benchmark["net_return"] = benchmark["net_return"].where(benchmark_active)
     ic = information_coefficients(signal, realised)
     quantiles = quantile_portfolio_returns(signal, realised, n_quantiles=5)
     combined = pd.DataFrame({
@@ -99,7 +103,7 @@ c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Strategy CAGR", f"{metrics['CAGR']:.1%}")
 c2.metric("Sharpe ratio", f"{metrics['Sharpe Ratio']:.2f}")
 c3.metric("Max drawdown", f"{metrics['Maximum Drawdown']:.1%}")
-c4.metric("Avg. monthly turnover", f"{strategy['turnover'].mean():.1%}")
+c4.metric("Avg. monthly turnover", f"{strategy.loc[strategy['net_return'].notna(), 'turnover'].mean():.1%}")
 c5.metric("Benchmark CAGR", f"{benchmark_metrics['CAGR']:.1%}")
 st.caption(
     f"{n_assets} synthetic assets · {len(combined)} monthly observations · "
