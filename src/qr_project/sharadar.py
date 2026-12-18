@@ -445,12 +445,14 @@ def apply_acquisition_consideration(
     final_terms = actions.loc[
         actions["action"].isin(["acquisitioncash", "acquisitionstock"])
     ]
+    security_column = "asset_id" if "asset_id" in actions.columns else "ticker"
+    contra_column = "contra_asset_id" if "contra_asset_id" in actions.columns else "contraticker"
     if final_terms.empty:
         return output
     if daily_closes is None or daily_closes.empty:
         raise ValueError("daily unadjusted closes are required for acquisition consideration")
-    for (ticker, event_date), group in final_terms.groupby(["ticker", "date"]):
-        if pd.isna(event_date) or ticker not in returns.columns:
+    for (ticker, event_date), group in final_terms.groupby([security_column, "date"]):
+        if pd.isna(event_date) or pd.isna(ticker) or ticker not in returns.columns:
             continue
         target_price = (
             daily_closes.at[event_date, ticker]
@@ -470,7 +472,8 @@ def apply_acquisition_consideration(
         stock_proceeds = 0.0
         stock_rows = group.loc[group["action"] == "acquisitionstock"]
         for row in stock_rows.itertuples(index=False):
-            acquirer = str(row.contraticker).upper()
+            acquirer_value = getattr(row, contra_column)
+            acquirer = str(acquirer_value) if pd.notna(acquirer_value) else str(row.contraticker).upper()
             if (
                 pd.isna(row.value)
                 or event_date not in daily_closes.index
@@ -566,13 +569,15 @@ def apply_last_trade_liquidation(
     events["date"] = pd.to_datetime(events["date"], errors="coerce")
     events["ticker"] = events["ticker"].astype(str).str.upper()
     events["action"] = events["action"].astype(str).str.lower()
+    identity_column = "asset_id" if "asset_id" in events.columns else "ticker"
     for event in events.loc[events["action"].isin(TERMINAL_ACTIONS)].itertuples():
-        if event.ticker not in output.columns or pd.isna(event.date):
+        asset = getattr(event, identity_column)
+        if pd.isna(asset) or asset not in output.columns or pd.isna(event.date):
             continue
         last_trade_month = event.date.to_period("M").to_timestamp("M")
         after_last_trade = output.index > last_trade_month
-        output.loc[after_last_trade, event.ticker] = (
-            output.loc[after_last_trade, event.ticker].fillna(0.0)
+        output.loc[after_last_trade, asset] = (
+            output.loc[after_last_trade, asset].fillna(0.0)
         )
     return output
 
@@ -593,11 +598,13 @@ def apply_terminal_event_mask(
     events["date"] = pd.to_datetime(events["date"], errors="coerce")
     events["ticker"] = events["ticker"].astype(str).str.upper()
     events["action"] = events["action"].astype(str).str.lower()
+    identity_column = "asset_id" if "asset_id" in events.columns else "ticker"
     for event in events.loc[events["action"].isin(TERMINAL_ACTIONS)].itertuples():
-        if event.ticker not in output.columns or pd.isna(event.date):
+        asset = getattr(event, identity_column)
+        if pd.isna(asset) or asset not in output.columns or pd.isna(event.date):
             continue
         last_trade_month = event.date.to_period("M").to_timestamp("M")
-        output.loc[output.index >= last_trade_month, event.ticker] = False
+        output.loc[output.index >= last_trade_month, asset] = False
     return output
 
 
