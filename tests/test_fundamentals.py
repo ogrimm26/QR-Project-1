@@ -1,0 +1,79 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from qr_project.fundamentals import (
+    build_pit_fundamental_characteristics,
+    generate_synthetic_filings,
+)
+
+
+def _filing(period_end, available, book_equity, assets=100.0):
+    return {
+        "asset": "A",
+        "fiscal_period_end": pd.Timestamp(period_end),
+        "available_date": pd.Timestamp(available),
+        "revision": 0,
+        "book_equity": book_equity,
+        "total_assets": assets,
+        "revenue": 50.0,
+        "gross_profit": 20.0,
+        "operating_income": 10.0,
+        "total_debt": 30.0,
+        "shares_outstanding": 10.0,
+    }
+
+
+def test_fundamentals_are_unavailable_before_publication():
+    dates = pd.date_range("2020-01-31", periods=4, freq="ME")
+    prices = pd.DataFrame({"A": [10.0, 10.0, 10.0, 10.0]}, index=dates)
+    filings = pd.DataFrame([
+        _filing("2019-12-31", "2020-02-15", 40.0),
+    ])
+    signals = build_pit_fundamental_characteristics(prices, filings)
+    assert np.isnan(signals["book_to_market"].loc[dates[0], "A"])
+    assert signals["book_to_market"].loc[dates[1], "A"] == pytest.approx(0.4)
+
+
+def test_historical_signal_uses_vintage_available_on_that_date():
+    dates = pd.date_range("2020-01-31", periods=6, freq="ME")
+    prices = pd.DataFrame({"A": [10.0] * len(dates)}, index=dates)
+    original = _filing("2019-12-31", "2020-02-15", 40.0)
+    revised = _filing("2019-12-31", "2020-05-15", 60.0)
+    revised["revision"] = 1
+    filings = pd.DataFrame([original, revised])
+
+    signals = build_pit_fundamental_characteristics(prices, filings)
+    assert signals["book_to_market"].loc[dates[2], "A"] == pytest.approx(0.4)
+    assert signals["book_to_market"].loc[dates[4], "A"] == pytest.approx(0.6)
+
+
+def test_asset_growth_uses_four_quarters_of_known_history():
+    dates = pd.date_range("2021-03-31", periods=1, freq="ME")
+    prices = pd.DataFrame({"A": [10.0]}, index=dates)
+    periods = pd.date_range("2020-03-31", periods=5, freq="QE")
+    rows = []
+    for i, period in enumerate(periods):
+        rows.append(_filing(
+            period, period + pd.Timedelta(days=20), 40.0, assets=100.0 + 10.0 * i
+        ))
+    signals = build_pit_fundamental_characteristics(prices, pd.DataFrame(rows))
+    expected = -(140.0 / 100.0 - 1.0)
+    assert signals["asset_growth"].iloc[0, 0] == pytest.approx(expected)
+
+
+def test_synthetic_filings_have_lags_and_later_vintages():
+    dates = pd.date_range("2010-01-31", periods=36, freq="ME")
+    prices = pd.DataFrame(
+        {"A": np.linspace(10.0, 20.0, len(dates)),
+         "B": np.linspace(20.0, 30.0, len(dates))},
+        index=dates,
+    )
+    filings = generate_synthetic_filings(
+        prices, seed=13, revision_probability=0.5
+    )
+    initial = filings.loc[filings["revision"] == 0]
+    lag = (initial["available_date"] - initial["fiscal_period_end"]).dt.days
+    assert lag.between(35, 75).all()
+    assert (filings["revision"] == 1).any()
+    assert (filings["available_date"] >= filings["fiscal_period_end"]).all()
