@@ -23,7 +23,7 @@ def test_monthly_prices_are_month_end_and_positive():
 def test_momentum_skips_latest_month():
     prices = pd.DataFrame({"A": np.arange(1.0, 16.0)})
     signal = momentum_signal(prices, lookback=3, skip=1)
-    assert signal.iloc[4, 0] == pytest.approx(3.0)
+    # At t=5, use P_3 / P_1 - 1: months 2 and 3, skipping month 4.\n    assert signal.iloc[4, 0] == pytest.approx(2.0)
 
 
 def test_top_quantile_is_equal_weighted():
