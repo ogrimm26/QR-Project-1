@@ -21,6 +21,10 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
 
     momentum = backtest(monthly_returns, momentum_weights, cost_bps=10.0)
     benchmark = backtest(monthly_returns, benchmark_weights, cost_bps=10.0)
+    strategy_active = momentum_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    benchmark_active = benchmark_weights.shift(1).fillna(0.0).sum(axis=1) > 0
+    strategy["net_return"] = strategy["net_return"].where(strategy_active)
+    benchmark["net_return"] = benchmark["net_return"].where(benchmark_active)
     results = pd.DataFrame({
         "Momentum (net)": momentum["net_return"],
         "Equal Weight": benchmark["net_return"],
