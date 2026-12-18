@@ -72,7 +72,10 @@ def backtest(
         )
 
     gross = (held * returns).sum(axis=1)
-    turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    formation_turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    # Formation at t determines holdings over t -> t+1, so charge the
+    # rebalance cost in the same period as the newly formed holdings' return.
+    turnover = formation_turnover.shift(1).fillna(0.0)
     costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
         "gross_return": gross,
