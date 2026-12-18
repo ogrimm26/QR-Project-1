@@ -13,6 +13,16 @@ Requires Python 3.10+.
 
 Open the local URL printed by Streamlit (normally http://localhost:8501).
 
+### Publish a hosted dashboard
+
+The repository is prepared for Streamlit Community Cloud:
+
+1. Sign in to Streamlit Community Cloud with GitHub.
+2. Create an app from this repository, using branch `main` and entrypoint `app.py`.
+3. Deploy. The platform installs the packages listed in `requirements.txt`.
+
+The hosted app will update when changes are pushed to the selected branch. Hosting requires you to authorize the deployment in your own Streamlit account.
+
 ## Research question
 
 Does a 12–1 momentum strategy generate attractive risk-adjusted returns after transaction costs, and does the result persist out of sample?
