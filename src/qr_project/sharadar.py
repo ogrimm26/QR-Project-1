@@ -120,6 +120,7 @@ def fetch_sharadar_filings(
     dimension: str = "ARQ",
     start: str | None = None,
     end: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Fetch as-reported quarterly or annual filing vintages.
 
@@ -197,6 +198,8 @@ def fetch_sharadar_filings(
     ])
     frame = frame.loc[frame["available_date"] >= frame["fiscal_period_end"]]
     frame["asset"] = frame["asset"].astype(str).str.upper()
+    if ticker_master is not None:
+        frame = _mapped_asset_column(frame, ticker_master, "asset", "asset")
     frame = frame.sort_values(
         ["asset", "fiscal_period_end", "available_date"]
     ).drop_duplicates(
