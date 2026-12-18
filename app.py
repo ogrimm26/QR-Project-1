@@ -25,6 +25,7 @@ from qr_project.fundamentals import (
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
+    fetch_sp500_membership_events, sp500_membership_mask,
 )
 
 st.set_page_config(
@@ -51,7 +52,17 @@ st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHE
 with st.sidebar:
     st.header("Experiment controls")
     data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices", "Sharadar (point-in-time)"])
-    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT", disabled=data_source == "Synthetic")
+    use_sp500_universe = st.checkbox(
+        "Use historical S&P 500 membership",
+        value=False,
+        disabled=data_source != "Sharadar (point-in-time)",
+        help="Reconstruct eligible constituents at each monthly formation date. Requires Sharadar S&P 500 history.",
+    )
+    tickers_text = st.text_input(
+        "US tickers (comma-separated)",
+        "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT",
+        disabled=(data_source == "Synthetic" or use_sp500_universe),
+    )
     sharadar_api_key = st.text_input(
         "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
         type="password", disabled=data_source != "Sharadar (point-in-time)",
@@ -74,36 +85,67 @@ with st.sidebar:
         st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe.")
 
 @st.cache_data(show_spinner=False)
-def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key):
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe):
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
         prices = to_monthly_prices(daily)
         market_prices = prices
         filings = generate_synthetic_filings(prices, seed=int(seed))
     else:
-        tickers = list(dict.fromkeys(
-            ticker.strip().upper() for ticker in tickers_text.split(",") if ticker.strip()
-        ))
-        if len(tickers) < 8:
-            raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
         end = (pd.Timestamp.today().normalize() + pd.Timedelta(days=1)).date().isoformat()
         start = (pd.Timestamp.today().normalize() - pd.DateOffset(years=int(years))).date().isoformat()
+        universe_mask = None
         if data_source == "Sharadar (point-in-time)":
+            if use_sp500_universe:
+                membership_events = fetch_sp500_membership_events(
+                    start, end, api_key=sharadar_api_key
+                )
+                relevant = membership_events.loc[
+                    membership_events["action"].astype(str).str.lower().isin(
+                        ["historical", "added", "removed"]
+                    )
+                ]
+                tickers = sorted(relevant["ticker"].dropna().astype(str).str.upper().unique())
+            else:
+                tickers = list(dict.fromkeys(
+                    ticker.strip().upper()
+                    for ticker in tickers_text.split(",") if ticker.strip()
+                ))
+            if len(tickers) < 8:
+                raise ValueError(
+                    "Sharadar returned fewer than eight securities for this universe. "
+                    "Check the API key and its data coverage."
+                )
             prices, market_prices = fetch_sharadar_monthly_price_panels(
                 tickers, start, end, api_key=sharadar_api_key
             )
             filings = fetch_sharadar_filings(
                 tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end
             )
+            if use_sp500_universe:
+                universe_mask = sp500_membership_mask(
+                    prices.index, prices.columns, membership_events
+                )
         else:
+            tickers = list(dict.fromkeys(
+                ticker.strip().upper()
+                for ticker in tickers_text.split(",") if ticker.strip()
+            ))
+            if len(tickers) < 8:
+                raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
             prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
             filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
-    returns = prices.pct_change()
+    returns = prices.pct_change(fill_method=None)
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
-    weights = top_quantile_weights(signal, quantile=quantile)
+    if universe_mask is not None:
+        signal = signal.where(universe_mask)
+        realised = realised.where(universe_mask)
+    weights = top_quantile_weights(
+        signal, quantile=quantile, eligible=universe_mask
+    )
     strategy = backtest(returns, weights, cost_bps=cost_bps)
-    benchmark_weights = equal_weight_benchmark(returns)
+    benchmark_weights = equal_weight_benchmark(returns, eligible=universe_mask)
     benchmark = backtest(returns, benchmark_weights, cost_bps=cost_bps)
     strategy_active = (
         (weights.shift(1).fillna(0.0).sum(axis=1) > 0)
@@ -125,6 +167,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
+    if universe_mask is not None:
+        raw_characteristics = {
+            name: frame.where(universe_mask)
+            for name, frame in raw_characteristics.items()
+        }
     standardized = standardize_characteristics(raw_characteristics)
     composites = composite_factor_scores(standardized)
     model_predictions, model_coefficients = walk_forward_model_comparison(
@@ -147,7 +194,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     )
     model_backtests = {}
     for model_name, model_score in model_predictions.items():
-        model_weights = top_quantile_weights(model_score, quantile=quantile)
+        model_weights = top_quantile_weights(
+            model_score, quantile=quantile, eligible=universe_mask
+        )
         model_bt = backtest(returns, model_weights, cost_bps=cost_bps)
         model_active = (
             (model_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
@@ -195,7 +244,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
-) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key)
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe)
 
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
