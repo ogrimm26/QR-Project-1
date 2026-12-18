@@ -687,7 +687,7 @@ with tab_hypothesis:
     if selected_code in hypothesis_ic:
         selected_ic = hypothesis_ic[selected_code].rename("Monthly rank IC")
         fig = px.line(
-            selected_ic, x=selected_ic.index, y=selected_ic.values,
+            x=selected_ic.index, y=selected_ic.values,
             title=f"{selected_code}: {selected_hypothesis}",
         )
         fig.add_hline(y=0, line_dash="dash", line_color="gray")
