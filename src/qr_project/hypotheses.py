@@ -175,15 +175,26 @@ def build_hypothesis_features(
         filing_standardized[name] = frame.sub(mean, axis=0).div(std, axis=0).clip(-3, 3)
     signals.update(filing_standardized)
 
-    signals["price_fundamental_confirmation"] = (
-        standardized["momentum_12_1"] * standardized["gross_profitability"]
+    signals["price_fundamental_confirmation"] = pd.DataFrame(
+        np.minimum(
+            standardized["momentum_12_1"].to_numpy(dtype=float),
+            standardized["gross_profitability"].to_numpy(dtype=float),
+        ),
+        index=prices.index,
+        columns=prices.columns,
+    ).where(
+        standardized["momentum_12_1"].notna()
+        & standardized["gross_profitability"].notna()
     )
 
     market_return = returns.shift(1).mean(axis=1)
     market_volatility = market_return.rolling(12, min_periods=12).std()
-    valid_vol = market_volatility.dropna()
-    threshold = valid_vol.median() if not valid_vol.empty else np.nan
-    high_volatility = market_volatility.gt(threshold).where(market_volatility.notna())
+    # Expanding historical median: never use the full-sample distribution to
+    # classify an earlier month as high/low volatility.
+    threshold = market_volatility.shift(1).expanding(min_periods=12).median()
+    high_volatility = market_volatility.gt(threshold).where(
+        market_volatility.notna() & threshold.notna()
+    )
 
     return signals, high_volatility, filing_panels
 
