@@ -13,6 +13,7 @@ from qr_project.hypotheses import (
     SIGNAL_SPECS,
     build_hypothesis_features,
     evaluate_hypothesis_suite,
+    run_hypothesis_suite,
     _hac_mean_irregular,
 )
 
@@ -248,9 +249,7 @@ def test_full_hypothesis_suite_runs_on_synthetic_research_pipeline():
     raw.update(network)
     standardized = standardize_characteristics(raw)
 
-    summary, monthly_ic, regimes, signals = __import__(
-        "qr_project.hypotheses", fromlist=["run_hypothesis_suite"]
-    ).run_hypothesis_suite(
+    summary, monthly_ic, regimes, signals = run_hypothesis_suite(
         prices, returns, forward_returns(prices), standardized, filings,
         min_months=24, fdr_q=0.10,
     )
