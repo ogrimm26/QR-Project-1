@@ -340,9 +340,6 @@ def apply_acquisition_consideration(
     missing = required.difference(corporate_actions.columns)
     if missing:
         raise ValueError(f"corporate_actions missing columns: {sorted(missing)}")
-    if daily_closes is None or daily_closes.empty:
-        raise ValueError("daily unadjusted closes are required for acquisition consideration")
-
     output = returns.copy()
     actions = corporate_actions.copy()
     actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
@@ -352,6 +349,10 @@ def apply_acquisition_consideration(
     final_terms = actions.loc[
         actions["action"].isin(["acquisitioncash", "acquisitionstock"])
     ]
+    if final_terms.empty:
+        return output
+    if daily_closes is None or daily_closes.empty:
+        raise ValueError("daily unadjusted closes are required for acquisition consideration")
     for (ticker, event_date), group in final_terms.groupby(["ticker", "date"]):
         if pd.isna(event_date) or ticker not in returns.columns:
             continue
