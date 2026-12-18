@@ -205,3 +205,18 @@ def test_terminal_event_mask_excludes_delisted_asset_from_last_trade_month_onwar
     result = sharadar.apply_terminal_event_mask(eligible, actions)
 
     assert result["OLD"].tolist() == [True, False, False, False]
+
+def test_sharadar_filings_keep_rows_with_missing_sector_specific_fields(monkeypatch):
+    raw = pd.DataFrame([{
+        "ticker": "BANK", "date": "2022-05-02", "reportperiod": "2022-03-31",
+        "dimension": "ARQ", "equity": 50, "assets": 100, "revenue": 30,
+        "gp": None, "opinc": None, "debtc": None, "debtnc": None, "sharesbas": 8,
+    }])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    result = sharadar.fetch_sharadar_filings(["BANK"], api_key="sample")
+
+    assert len(result) == 1
+    assert pd.isna(result.loc[0, "gross_profit"])
+    assert pd.isna(result.loc[0, "operating_income"])
+    assert pd.isna(result.loc[0, "total_debt"])
