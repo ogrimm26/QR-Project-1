@@ -77,3 +77,22 @@ def test_synthetic_filings_have_lags_and_later_vintages():
     assert lag.between(35, 75).all()
     assert (filings["revision"] == 1).any()
     assert (filings["available_date"] >= filings["fiscal_period_end"]).all()
+
+
+
+def test_filing_schema_rejects_information_available_before_period_end():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    prices = pd.DataFrame({"A": [10.0, 11.0]}, index=dates)
+    invalid = pd.DataFrame([
+        _filing("2019-12-31", "2019-12-15", 40.0),
+    ])
+    with pytest.raises(ValueError, match="before its fiscal period end"):
+        build_pit_fundamental_characteristics(prices, invalid)
+
+
+def test_filing_schema_rejects_duplicate_vintage_timestamps():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    prices = pd.DataFrame({"A": [10.0, 11.0]}, index=dates)
+    row = _filing("2019-12-31", "2020-02-15", 40.0)
+    with pytest.raises(ValueError, match="duplicate filing vintage"):
+        build_pit_fundamental_characteristics(prices, pd.DataFrame([row, row]))
