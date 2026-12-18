@@ -152,11 +152,13 @@ def build_pit_fundamental_characteristics(
         known = _latest_known_vintages(filings, date)
         if known.empty:
             continue
+        known_by_asset = {
+            asset: group.sort_values("fiscal_period_end")
+            for asset, group in known.groupby("asset")
+        }
         for asset in prices.columns:
-            asset_filings = known.loc[known["asset"] == asset].sort_values(
-                "fiscal_period_end"
-            )
-            if asset_filings.empty:
+            asset_filings = known_by_asset.get(asset)
+            if asset_filings is None or asset_filings.empty:
                 continue
             latest = asset_filings.iloc[-1]
             market_cap = prices.loc[date, asset] * latest["shares_outstanding"]
