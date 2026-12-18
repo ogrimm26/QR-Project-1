@@ -93,8 +93,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         market_prices = prices
         filings = generate_synthetic_filings(prices, seed=int(seed))
     else:
-        end = (pd.Timestamp.today().normalize() + pd.Timedelta(days=1)).date().isoformat()
-        start = (pd.Timestamp.today().normalize() - pd.DateOffset(years=int(years))).date().isoformat()
+        last_completed_month = (
+            pd.Timestamp.today().normalize().replace(day=1) - pd.Timedelta(days=1)
+        )
+        end = last_completed_month.date().isoformat()
+        start = (last_completed_month - pd.DateOffset(years=int(years))).date().isoformat()
         universe_mask = None
         if data_source == "Sharadar (point-in-time)":
             if use_sp500_universe:
@@ -573,9 +576,22 @@ with tab_data:
     )
 
 st.divider()
-st.caption(
-    "Research note: adjusted market prices and SEC XBRL are useful research inputs, "
-    "not a survivorship-bias-free institutional dataset. Historical universe membership, "
-    "delistings, filing amendments, XBRL dimensions and restatement vintages still need "
-    "dedicated treatment. Synthetic performance does not establish a tradable anomaly."
-)
+if data_source == "Sharadar (point-in-time)" and use_sp500_universe:
+    st.caption(
+        "Research note: the S&P 500 universe is reconstructed at each formation date. "
+        "Delisted positions exit at the last observed monthly close; Sharadar's final "
+        "market-cap field is not a delisting return. Verify security lineage and "
+        "corporate-action handling before interpreting results as executable performance."
+    )
+elif data_source == "Sharadar (point-in-time)":
+    st.caption(
+        "Research note: the manually selected Sharadar universe is not survivorship-free. "
+        "Use historical S&P 500 membership for point-in-time index eligibility. "
+        "Delisted positions use an explicit last-trade liquidation convention."
+    )
+else:
+    st.caption(
+        "Research note: synthetic and SEC/yfinance modes are exploratory research inputs. "
+        "They do not provide a survivorship-bias-free historical universe or complete "
+        "delisting treatment. Synthetic performance does not establish a tradable anomaly."
+    )
