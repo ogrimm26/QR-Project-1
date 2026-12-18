@@ -25,7 +25,7 @@ from qr_project.fundamentals import (
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
-    fetch_sp500_membership_events, sp500_membership_mask,
+    fetch_ticker_master, fetch_sp500_membership_events, sp500_membership_mask,
     fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
     apply_terminal_event_mask, fetch_sharadar_daily_unadjusted_closes,
     apply_acquisition_consideration,
@@ -106,9 +106,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         start = (last_completed_month - pd.DateOffset(years=int(years))).date().isoformat()
         universe_mask = None
         if data_source == "Sharadar (point-in-time)":
+            ticker_master = fetch_ticker_master(api_key=sharadar_api_key)
             if use_sp500_universe:
                 membership_events = fetch_sp500_membership_events(
-                    start, end, api_key=sharadar_api_key
+                    start, end, api_key=sharadar_api_key,
+                    ticker_master=ticker_master,
                 )
                 relevant = membership_events.loc[
                     membership_events["action"].astype(str).str.lower().isin(
@@ -127,13 +129,16 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                     "Check the API key and its data coverage."
                 )
             prices, market_prices = fetch_sharadar_monthly_price_panels(
-                tickers, start, end, api_key=sharadar_api_key
+                tickers, start, end, api_key=sharadar_api_key,
+                ticker_master=ticker_master,
             )
             corporate_actions = fetch_sharadar_corporate_actions(
-                start, end, api_key=sharadar_api_key, tickers=tickers
+                start, end, api_key=sharadar_api_key, tickers=tickers,
+                ticker_master=ticker_master,
             )
             filings = fetch_sharadar_filings(
-                tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end
+                tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end,
+                ticker_master=ticker_master,
             )
             if use_sp500_universe:
                 universe_mask = sp500_membership_mask(
@@ -178,7 +183,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 stock_terms["contraticker"].dropna().astype(str).str.upper()
             )
             daily_closes = fetch_sharadar_daily_unadjusted_closes(
-                sorted(daily_tickers), start, end, api_key=sharadar_api_key
+                sorted(daily_tickers), start, end, api_key=sharadar_api_key,
+                ticker_master=ticker_master,
             )
             returns = apply_acquisition_consideration(
                 returns, acquisition_terms, daily_closes
