@@ -284,25 +284,66 @@ def fetch_sharadar_corporate_actions(
     end_date = pd.Timestamp(end).normalize()
     if start_date > end_date:
         raise ValueError("start must not be after end")
-    params = {
-        "from": start_date.date().isoformat(),
-        "to": end_date.date().isoformat(),
-        "fields": "date,ticker,action,value,contraticker",
-        "sort": "date.asc",
-    }
-    if tickers:
-        symbols = list(dict.fromkeys(
-            str(t).strip().upper() for t in tickers if str(t).strip()
-        ))
-        if symbols:
-            params["ticker"] = ",".join(symbols)
-    actions = _fetch_table("actions", api_key=api_key, params=params)
-    if actions.empty:
-        return actions
+    symbols = list(dict.fromkeys(
+        str(t).strip().upper() for t in (tickers or []) if str(t).strip()
+    ))
+    batches = _ticker_batches(symbols) if symbols else [[]]
+    frames = []
+    for batch in batches:
+        params = {
+            "from": start_date.date().isoformat(),
+            "to": end_date.date().isoformat(),
+            "fields": "date,ticker,action,value,contraticker",
+            "sort": "date.asc",
+        }
+        if batch:
+            params["ticker"] = ",".join(batch)
+        result = _fetch_table("actions", api_key=api_key, params=params)
+        if not result.empty:
+            frames.append(result)
+    if not frames:
+        return pd.DataFrame(columns=["date", "ticker", "action", "value", "contraticker"])
+    actions = pd.concat(frames, ignore_index=True).drop_duplicates()
     actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
     actions["ticker"] = actions["ticker"].astype(str).str.upper()
     actions["action"] = actions["action"].astype(str).str.lower()
     return actions.sort_values(["date", "ticker", "action"]).reset_index(drop=True)
+
+
+
+def apply_last_trade_liquidation(
+    returns: pd.DataFrame, corporate_actions: pd.DataFrame
+) -> pd.DataFrame:
+    """Treat a terminally delisted security as cash after its last-trade month.
+
+    Sharadar's delisted action date is the last trade date. Its value field is
+    final market capitalisation, not a per-share recovery or delisting return.
+    The observable return through the last monthly close is retained; subsequent
+    missing returns become zero (cash) rather than an invented price path.
+    """
+    required = {"date", "ticker", "action"}
+    if corporate_actions.empty:
+        return returns.copy()
+    missing = required.difference(corporate_actions.columns)
+    if missing:
+        raise ValueError(f"corporate_actions missing columns: {sorted(missing)}")
+    output = returns.copy()
+    terminal_actions = {
+        "delisted", "regulatorydelisting", "bankruptcyliquidation",
+    }
+    events = corporate_actions.copy()
+    events["date"] = pd.to_datetime(events["date"], errors="coerce")
+    events["ticker"] = events["ticker"].astype(str).str.upper()
+    events["action"] = events["action"].astype(str).str.lower()
+    for event in events.loc[events["action"].isin(terminal_actions)].itertuples():
+        if event.ticker not in output.columns or pd.isna(event.date):
+            continue
+        last_trade_month = event.date.to_period("M").to_timestamp("M")
+        after_last_trade = output.index > last_trade_month
+        output.loc[after_last_trade, event.ticker] = (
+            output.loc[after_last_trade, event.ticker].fillna(0.0)
+        )
+    return output
 
 
 def fetch_sp500_membership_events(
