@@ -81,3 +81,18 @@ def test_api_key_is_required_unless_passed_or_configured(monkeypatch):
     with pytest.raises(ValueError, match="SHARADAR_API_KEY"):
         sharadar._api_key(None)
     assert sharadar._api_key("local-test") == "local-test"
+
+def test_corporate_actions_normalise_delisting_records(monkeypatch):
+    raw = pd.DataFrame([
+        {"date": "2020-06-15", "ticker": "OLD", "action": "delisted",
+         "value": 12.5, "contraticker": "NEW"},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    result = sharadar.fetch_sharadar_corporate_actions(
+        "2020-01-01", "2020-12-31", api_key="sample"
+    )
+
+    assert result.loc[0, "date"] == pd.Timestamp("2020-06-15")
+    assert result.loc[0, "action"] == "delisted"
+    assert result.loc[0, "ticker"] == "OLD"
