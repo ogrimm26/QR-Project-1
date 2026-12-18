@@ -70,7 +70,7 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 
 The dashboard includes a predeclared suite of **15 empirical hypotheses** spanning momentum, reversal, low volatility, value, profitability, investment, return-network diffusion, network centrality, accounting trends, filing freshness/timeliness, filing-vintage revisions, price/fundamental confirmation, and volatility-state dependence.
 
-The suite reports monthly rank ICs, Newey–West HAC statistics, raw p-values, Benjamini–Hochberg adjusted q-values, observation counts, and an evidence classification. The family-wise screening threshold is an FDR q-value of 10%, with at least 24 usable months required for a "Supported" or "Not supported" classification. A factor-crowding diagnostic is also displayed.
+The suite reports monthly rank ICs, Newey–West HAC statistics, raw p-values, Benjamini–Hochberg adjusted q-values, observation counts, and an evidence classification. The false-discovery-rate screening threshold is a BH-adjusted q-value of 10%, with at least 24 usable months required for a "Supported" or "Not supported" classification. A factor-crowding diagnostic is also displayed.
 
 See [docs/HYPOTHESIS_CATALOG.md](docs/HYPOTHESIS_CATALOG.md) for operational definitions, nulls/competing explanations, recent research references, and limitations. Synthetic mode validates the research code but cannot establish real-world asset-pricing effects. Filing revision surprise is computed from successive vintages of the same fiscal-period ROA; it is not a consensus earnings surprise.
 
