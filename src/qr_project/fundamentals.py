@@ -144,10 +144,16 @@ def validate_filings(
     ]
     for field in numeric:
         clean[field] = pd.to_numeric(clean[field], errors="coerce")
-    if clean[numeric].isna().any().any() or not np.isfinite(
-        clean[numeric].to_numpy(dtype=float)
+    if clean["revision"].isna().any() or not np.isfinite(
+        clean["revision"].to_numpy(dtype=float)
     ).all():
-        raise ValueError("fundamental values must be finite numeric values")
+        raise ValueError("revision numbers must be finite numeric values")
+    for field in numeric[1:]:
+        observed = clean[field].dropna().to_numpy(dtype=float)
+        if not np.isfinite(observed).all():
+            raise ValueError(f"{field} values must be finite when present")
+    if clean[["total_assets", "shares_outstanding"]].isna().any().any():
+        raise ValueError("total_assets and shares_outstanding are required")
     if (clean["total_assets"] <= 0).any() or (clean["shares_outstanding"] <= 0).any():
         raise ValueError("total_assets and shares_outstanding must be positive")
     if (clean["revision"] < 0).any() or not np.equal(
