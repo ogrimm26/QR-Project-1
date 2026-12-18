@@ -66,6 +66,12 @@ The Sharadar adapter lives in `src/qr_project/sharadar.py`. It keeps provider-sp
 
 Sidebar controls allow changes to universe size, history, momentum lookback, skip period, portfolio breadth, transaction costs, and random seed.
 
+## Research programme
+
+The project now includes a dedicated research programme covering information diffusion through stock networks, accounting revision dynamics, regime-conditioned factor premia, factor redundancy, and portfolio implementability. It records explicit hypotheses, nulls, competing explanations, and falsification tests rather than treating positive backtest results as proof of an anomaly.
+
+The first network experiment builds a point-in-time directed lead–lag graph from historical monthly returns. Peer momentum and network in-strength enter the existing walk-forward model comparison. See [docs/RESEARCH_PROGRAM.md](docs/RESEARCH_PROGRAM.md) for the research questions, literature, statistical protocol, and next milestones. Network edges are predictive associations, not causal links.
+
 ## Research pipeline
 
 1. Generate deterministic correlated daily returns for a synthetic equity universe.
@@ -116,6 +122,8 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 - `src/qr_project/metrics.py` — performance statistics
 - `src/qr_project/research.py` — IC, quantile portfolios, HAC inference, drawdowns
 - `src/qr_project/multifactor.py` — lagged price signals, Ridge/Elastic Net/Fama–MacBeth walk-forward forecasts, OOS R²
+- `src/qr_project/network.py` — directed lead–lag return networks, peer momentum, and network in-strength
+- `docs/RESEARCH_PROGRAM.md` — research hypotheses, literature connections, falsification tests, and implementation roadmap
 - `src/qr_project/fundamentals.py` — synthetic filings, publication lags, revision vintages, point-in-time accounting signals
 - `src/qr_project/sec_edgar.py` — SEC company-facts adapter, accession-aware filing vintages, adjusted market-price loader
 - `src/qr_project/sharadar.py` — Sharadar as-reported filing adapter, adjusted/unadjusted prices, delisting events, and S&P 500 membership replay
