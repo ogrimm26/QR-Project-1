@@ -1,0 +1,185 @@
+"""Synthetic point-in-time quarterly fundamentals for research prototypes.
+
+The panel deliberately distinguishes fiscal period end, first-publication date,
+and later revision dates. It is synthetic data, not an issuer database.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+FUNDAMENTAL_FIELDS = (
+    "book_to_market",
+    "gross_profitability",
+    "asset_growth",
+    "return_on_assets",
+    "leverage",
+)
+
+
+def generate_synthetic_filings(
+    prices: pd.DataFrame,
+    seed: int = 7,
+    min_reporting_lag_days: int = 35,
+    max_reporting_lag_days: int = 75,
+    revision_probability: float = 0.08,
+) -> pd.DataFrame:
+    """Generate quarterly filings with publication lags and occasional revisions.
+
+    Initial reports become available 35–75 calendar days after quarter end.
+    A subset receives a revised vintage 180–360 days after initial publication.
+    Revisions are intentionally non-trivial to make vintage selection testable.
+    """
+    if prices.empty or prices.isna().any().any() or (prices <= 0).any().any():
+        raise ValueError("prices must be non-empty, complete, and strictly positive")
+    if min_reporting_lag_days < 1 or max_reporting_lag_days < min_reporting_lag_days:
+        raise ValueError("invalid reporting-lag bounds")
+    if not 0.0 <= revision_probability <= 1.0:
+        raise ValueError("revision_probability must be between zero and one")
+
+    rng = np.random.default_rng(seed)
+    assets = list(prices.columns)
+    quarter_prices = prices.resample("QE").last().dropna(how="all")
+    shares = pd.Series(rng.uniform(80.0, 140.0, len(assets)), index=assets)
+    initial_market_caps = prices.iloc[0] * shares
+    base_assets = initial_market_caps * rng.uniform(0.7, 1.4, len(assets))
+    asset_growth = rng.normal(0.012, 0.008, len(assets))
+    gross_margins = rng.uniform(0.18, 0.55, len(assets))
+    operating_margins = rng.uniform(0.04, 0.24, len(assets))
+    leverage_ratios = rng.uniform(0.10, 0.65, len(assets))
+    equity_ratios = rng.uniform(0.25, 0.75, len(assets))
+
+    rows: list[dict] = []
+    for quarter_number, period_end in enumerate(quarter_prices.index):
+        for j, asset in enumerate(assets):
+            growth_noise = rng.normal(0.0, 0.025)
+            assets_value = base_assets.iloc[j] * (
+                (1.0 + asset_growth[j]) ** quarter_number
+            ) * (1.0 + growth_noise)
+            revenue = assets_value * rng.uniform(0.22, 0.38)
+            gross_profit = revenue * gross_margins[j] * rng.normal(1.0, 0.04)
+            operating_income = gross_profit * operating_margins[j] / gross_margins[j]
+            debt = assets_value * leverage_ratios[j] * rng.normal(1.0, 0.03)
+            book_equity = assets_value * equity_ratios[j] * rng.normal(1.0, 0.025)
+            lag = int(rng.integers(
+                min_reporting_lag_days, max_reporting_lag_days + 1
+            ))
+            available = period_end + pd.Timedelta(days=lag)
+            values = {
+                "book_equity": max(book_equity, 1e-8),
+                "total_assets": max(assets_value, 1e-8),
+                "revenue": max(revenue, 1e-8),
+                "gross_profit": max(gross_profit, 1e-8),
+                "operating_income": max(operating_income, 1e-8),
+                "total_debt": max(debt, 1e-8),
+                "shares_outstanding": shares.iloc[j],
+            }
+            rows.append({
+                "asset": asset,
+                "fiscal_period_end": period_end,
+                "available_date": available,
+                "revision": 0,
+                **values,
+            })
+
+            if rng.random() < revision_probability:
+                revised = values.copy()
+                for field in (
+                    "book_equity", "total_assets", "revenue", "gross_profit",
+                    "operating_income", "total_debt",
+                ):
+                    revised[field] *= float(rng.lognormal(mean=0.0, sigma=0.045))
+                revised["total_assets"] = max(revised["total_assets"], 1e-8)
+                revision_date = available + pd.Timedelta(
+                    days=int(rng.integers(180, 361))
+                )
+                rows.append({
+                    "asset": asset,
+                    "fiscal_period_end": period_end,
+                    "available_date": revision_date,
+                    "revision": 1,
+                    **revised,
+                })
+
+    filings = pd.DataFrame(rows)
+    return filings.sort_values(
+        ["asset", "fiscal_period_end", "available_date"]
+    ).reset_index(drop=True)
+
+
+def _latest_known_vintages(
+    filings: pd.DataFrame, formation_date: pd.Timestamp
+) -> pd.DataFrame:
+    known = filings.loc[filings["available_date"] <= formation_date]
+    if known.empty:
+        return known
+    return (
+        known.sort_values("available_date")
+        .drop_duplicates(["asset", "fiscal_period_end"], keep="last")
+        .sort_values(["asset", "fiscal_period_end"])
+    )
+
+
+def build_pit_fundamental_characteristics(
+    prices: pd.DataFrame, filings: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
+    """Build monthly accounting signals from the latest vintage known at t.
+
+    For each formation date, each fiscal period is represented by its latest
+    revision published by that date. No filing with available_date > t is used.
+    """
+    required = {
+        "asset", "fiscal_period_end", "available_date", "revision",
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    }
+    missing = required.difference(filings.columns)
+    if missing:
+        raise ValueError(f"filings missing columns: {sorted(missing)}")
+    if prices.empty or not prices.index.is_monotonic_increasing:
+        raise ValueError("prices must have a non-empty increasing date index")
+    if not set(prices.columns).issubset(set(filings["asset"])):
+        raise ValueError("filings must cover every price asset")
+
+    output = {
+        name: pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
+        for name in FUNDAMENTAL_FIELDS
+    }
+
+    for date in prices.index:
+        known = _latest_known_vintages(filings, date)
+        if known.empty:
+            continue
+        for asset in prices.columns:
+            asset_filings = known.loc[known["asset"] == asset].sort_values(
+                "fiscal_period_end"
+            )
+            if asset_filings.empty:
+                continue
+            latest = asset_filings.iloc[-1]
+            market_cap = prices.loc[date, asset] * latest["shares_outstanding"]
+            if market_cap > 0:
+                output["book_to_market"].loc[date, asset] = (
+                    latest["book_equity"] / market_cap
+                )
+            if latest["total_assets"] > 0:
+                output["gross_profitability"].loc[date, asset] = (
+                    latest["gross_profit"] / latest["total_assets"]
+                )
+                output["return_on_assets"].loc[date, asset] = (
+                    latest["operating_income"] / latest["total_assets"]
+                )
+                output["leverage"].loc[date, asset] = (
+                    -latest["total_debt"] / latest["total_assets"]
+                )
+
+            if len(asset_filings) >= 5:
+                prior_year = asset_filings.iloc[-5]
+                if prior_year["total_assets"] > 0:
+                    output["asset_growth"].loc[date, asset] = -(
+                        latest["total_assets"] / prior_year["total_assets"] - 1.0
+                    )
+
+    return output
