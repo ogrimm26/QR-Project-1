@@ -18,6 +18,7 @@ API_BASE = "https://api.sharadar.com/v1.0/data"
 SAMPLE_API_KEY = "test-api-key"
 PAGE_SIZE = 10_000
 TICKER_BATCH_SIZE = 50
+TERMINAL_ACTIONS = {"delisted", "regulatorydelisting", "bankruptcyliquidation"}
 
 
 def _ticker_batches(tickers: list[str], size: int = TICKER_BATCH_SIZE):
@@ -328,14 +329,11 @@ def apply_last_trade_liquidation(
     if missing:
         raise ValueError(f"corporate_actions missing columns: {sorted(missing)}")
     output = returns.copy()
-    terminal_actions = {
-        "delisted", "regulatorydelisting", "bankruptcyliquidation",
-    }
     events = corporate_actions.copy()
     events["date"] = pd.to_datetime(events["date"], errors="coerce")
     events["ticker"] = events["ticker"].astype(str).str.upper()
     events["action"] = events["action"].astype(str).str.lower()
-    for event in events.loc[events["action"].isin(terminal_actions)].itertuples():
+    for event in events.loc[events["action"].isin(TERMINAL_ACTIONS)].itertuples():
         if event.ticker not in output.columns or pd.isna(event.date):
             continue
         last_trade_month = event.date.to_period("M").to_timestamp("M")
@@ -343,6 +341,30 @@ def apply_last_trade_liquidation(
         output.loc[after_last_trade, event.ticker] = (
             output.loc[after_last_trade, event.ticker].fillna(0.0)
         )
+    return output
+
+
+
+def apply_terminal_event_mask(
+    eligible: pd.DataFrame, corporate_actions: pd.DataFrame
+) -> pd.DataFrame:
+    """Prevent new formation-date positions on/after a security's last trade month."""
+    if corporate_actions.empty:
+        return eligible.copy()
+    required = {"date", "ticker", "action"}
+    missing = required.difference(corporate_actions.columns)
+    if missing:
+        raise ValueError(f"corporate_actions missing columns: {sorted(missing)}")
+    output = eligible.copy().astype(bool)
+    events = corporate_actions.copy()
+    events["date"] = pd.to_datetime(events["date"], errors="coerce")
+    events["ticker"] = events["ticker"].astype(str).str.upper()
+    events["action"] = events["action"].astype(str).str.lower()
+    for event in events.loc[events["action"].isin(TERMINAL_ACTIONS)].itertuples():
+        if event.ticker not in output.columns or pd.isna(event.date):
+            continue
+        last_trade_month = event.date.to_period("M").to_timestamp("M")
+        output.loc[output.index >= last_trade_month, event.ticker] = False
     return output
 
 
