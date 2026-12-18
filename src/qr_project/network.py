@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy.stats import t as student_t
 
 
 def _validate_panel(frame: pd.DataFrame, name: str) -> None:
@@ -24,7 +25,7 @@ def _pairwise_correlations(
     source: np.ndarray,
     target: np.ndarray,
     min_observations: int,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     """Pairwise-complete correlations; rows are sources, columns are targets."""
     x_valid = np.isfinite(source).astype(float)
     y_valid = np.isfinite(target).astype(float)
@@ -47,7 +48,22 @@ def _pairwise_correlations(
     correlation = np.full_like(covariance, np.nan, dtype=float)
     valid = (count >= min_observations) & (denominator > 1e-14)
     correlation[valid] = covariance[valid] / denominator[valid]
-    return np.clip(correlation, -1.0, 1.0)
+    return np.clip(correlation, -1.0, 1.0), count
+
+
+def _benjamini_hochberg_mask(p_values: np.ndarray, q: float) -> np.ndarray:
+    """Return the Benjamini-Hochberg rejection mask for one target's edges."""
+    valid_indices = np.flatnonzero(np.isfinite(p_values))
+    rejected = np.zeros(len(p_values), dtype=bool)
+    if not len(valid_indices):
+        return rejected
+    ordered_indices = valid_indices[np.argsort(p_values[valid_indices])]
+    ordered_p = p_values[ordered_indices]
+    thresholds = q * np.arange(1, len(ordered_p) + 1) / len(ordered_p)
+    accepted = np.flatnonzero(ordered_p <= thresholds)
+    if len(accepted):
+        rejected[valid_indices] = p_values[valid_indices] <= ordered_p[accepted[-1]]
+    return rejected
 
 
 def estimate_lead_lag_network(
@@ -57,6 +73,7 @@ def estimate_lead_lag_network(
     n_neighbors: int = 5,
     min_observations: int = 24,
     min_correlation: float = 0.05,
+    fdr_q: float = 0.10,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Estimate a directed, sparse source-to-target return-predictability graph.
 
@@ -81,24 +98,42 @@ def estimate_lead_lag_network(
         raise ValueError("n_neighbors must be positive and min_observations at least three")
     if not 0.0 <= min_correlation < 1.0:
         raise ValueError("min_correlation must lie in [0, 1)")
+    if not 0.0 < fdr_q <= 1.0:
+        raise ValueError("fdr_q must lie in (0, 1]")
 
     assets = source_returns.columns
     source = source_returns.sub(source_returns.mean(axis=1), axis=0).to_numpy(dtype=float)
     target = target_returns.sub(target_returns.mean(axis=1), axis=0).to_numpy(dtype=float)
-    correlations = _pairwise_correlations(source, target, min_observations)
+    correlations, counts = _pairwise_correlations(source, target, min_observations)
     np.fill_diagonal(correlations, np.nan)
+
+    degrees_of_freedom = np.maximum(counts - 2.0, 1.0)
+    safe_corr = np.clip(np.abs(correlations), 0.0, 1.0 - 1e-12)
+    t_statistics = safe_corr * np.sqrt(
+        degrees_of_freedom / np.maximum(1.0 - np.square(safe_corr), 1e-12)
+    )
+    p_values = 2.0 * student_t.sf(t_statistics, degrees_of_freedom)
+    p_values[~np.isfinite(correlations) | (counts < min_observations)] = np.nan
 
     weights = np.zeros_like(correlations, dtype=float)
     strength = np.zeros(len(assets), dtype=float)
     for target_index in range(len(assets)):
-        candidates = pd.Series(correlations[:, target_index], index=assets).dropna()
-        candidates = candidates.loc[candidates > min_correlation]
-        if candidates.empty:
+        significant = _benjamini_hochberg_mask(p_values[:, target_index], fdr_q)
+        candidate_indices = np.flatnonzero(
+            significant & (correlations[:, target_index] > min_correlation)
+        )
+        if not len(candidate_indices):
             continue
-        selected = candidates.nlargest(n_neighbors)
-        strength[target_index] = float(selected.sum())
-        weights[assets.get_indexer(selected.index), target_index] = (
-            selected.to_numpy(dtype=float) / strength[target_index]
+        candidate_values = correlations[candidate_indices, target_index]
+        keep_count = min(n_neighbors, len(candidate_indices))
+        selected_positions = np.argpartition(
+            candidate_values, len(candidate_values) - keep_count
+        )[-keep_count:]
+        selected_indices = candidate_indices[selected_positions]
+        selected_values = correlations[selected_indices, target_index]
+        strength[target_index] = float(selected_values.sum())
+        weights[selected_indices, target_index] = (
+            selected_values / strength[target_index]
         )
 
     weight_frame = pd.DataFrame(weights, index=assets, columns=assets)
@@ -114,6 +149,7 @@ def build_network_characteristics(
     n_neighbors: int = 5,
     min_observations: int = 24,
     min_correlation: float = 0.05,
+    fdr_q: float = 0.10,
 ) -> dict[str, pd.DataFrame]:
     """Build point-in-time peer momentum and network in-strength panels.
 
@@ -153,6 +189,7 @@ def build_network_characteristics(
             n_neighbors=n_neighbors,
             min_observations=min_observations,
             min_correlation=min_correlation,
+            fdr_q=fdr_q,
         )
         current_momentum = own_momentum.iloc[current]
         valid_momentum = current_momentum.notna()
