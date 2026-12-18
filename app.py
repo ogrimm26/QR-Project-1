@@ -7,8 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from qr_project.backtest import (\n    backtest, backtest_long_short, equal_weight_benchmark,\n    long_short_weights, top_quantile_weights,\n)
-from qr_project.data import generate_daily_returns, to_monthly_prices
+from qr_project.backtest import (\n    backtest, backtest_long_short, equal_weight_benchmark,\n    long_short_weights, top_quantile_weights,\n)\nfrom qr_project.data import generate_daily_returns, to_monthly_prices
 from qr_project.factors import momentum_signal
 from qr_project.metrics import performance_summary
 from qr_project.research import (
@@ -268,7 +267,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         returns if universe_mask is None else returns.where(universe_mask)
     )
     (
-        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,\n        hypothesis_portfolios,
+        hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
     ) = run_hypothesis_suite(
         prices, hypothesis_returns, realised, standardized, filings,
         min_months=24, fdr_q=0.10,
