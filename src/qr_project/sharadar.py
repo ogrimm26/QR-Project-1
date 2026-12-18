@@ -343,6 +343,7 @@ def apply_acquisition_consideration(
     if daily_closes is None or daily_closes.empty:
         raise ValueError("daily unadjusted closes are required for acquisition consideration")
 
+    output = returns.copy()
     actions = corporate_actions.copy()
     actions["date"] = pd.to_datetime(actions["date"], errors="coerce")
     actions["ticker"] = actions["ticker"].astype(str).str.upper()
@@ -387,14 +388,14 @@ def apply_acquisition_consideration(
             stock_proceeds += float(row.value) * float(acquirer_price)
         proceeds = cash + stock_proceeds
         month_end = event_date.to_period("M").to_timestamp("M")
-        if month_end not in returns.index or pd.isna(returns.at[month_end, ticker]):
+        if month_end not in output.index or pd.isna(output.at[month_end, ticker]):
             raise ValueError(
                 f"missing last-trade monthly return for acquired security {ticker} in {month_end.date()}"
             )
-        returns.loc[month_end, ticker] = (
-            (1.0 + returns.loc[month_end, ticker]) * proceeds / target_price - 1.0
+        output.loc[month_end, ticker] = (
+            (1.0 + output.loc[month_end, ticker]) * proceeds / target_price - 1.0
         )
-    return returns
+    return output
 
 
 
