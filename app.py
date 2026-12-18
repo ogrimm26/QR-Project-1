@@ -354,6 +354,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         fundamental_characteristics, model_predictions, model_coefficients,
         model_ics, model_backtests, model_oos_r2,
         hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
+        hypothesis_portfolios,
     )
 
 (
@@ -363,6 +364,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
     hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
+    hypothesis_portfolios,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 momentum = combined["Momentum (net)"]
