@@ -73,3 +73,17 @@ def test_walk_forward_model_rejects_future_training_configuration():
         ridge_walk_forward_predictions(
             {"x": frame}, frame, train_window=2, min_train_months=3
         )
+
+
+
+def test_price_characteristics_do_not_forward_fill_across_missing_prices():
+    from qr_project.multifactor import build_characteristics
+
+    dates = pd.date_range("2020-01-31", periods=15, freq="ME")
+    values = [10.0 + i for i in range(15)]
+    values[12] = float("nan")
+    prices = pd.DataFrame({"A": values}, index=dates)
+
+    characteristics = build_characteristics(prices)
+
+    assert pd.isna(characteristics["reversal_1m"].loc[dates[13], "A"])
