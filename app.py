@@ -253,9 +253,7 @@ with tab_multi:
         "Point-in-time accounting characteristics join Momentum, Reversal and "
         "Low-volatility price signals. Ridge, Elastic Net and Fama–MacBeth "
         "are trained only on earlier formation dates; their target is the "
-        "following month’s cross-sectional return. "
-        "rolling ridge model. Each month's forecast is trained only on earlier "
-        "formation dates; its target is the following month's cross-sectional return."
+        "following month’s cross-sectional return."
     )
     valid_model_ic = model_ic.dropna()
     model_returns = model_backtest["net_return"].dropna()
