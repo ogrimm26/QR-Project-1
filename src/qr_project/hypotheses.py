@@ -13,8 +13,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from scipy.stats import norm
 
-from qr_project.research import hac_mean_test, information_coefficients
+from qr_project.research import information_coefficients
 
 
 SIGNAL_SPECS = [
@@ -199,6 +200,46 @@ def build_hypothesis_features(
     return signals, high_volatility, filing_panels
 
 
+def _month_ordinals(index: pd.Index) -> np.ndarray:
+    if isinstance(index, pd.DatetimeIndex):
+        return index.to_period("M").asi8.astype(int)
+    return np.arange(len(index), dtype=int)
+
+
+def _hac_mean_irregular(series: pd.Series) -> pd.Series:
+    """Newey-West mean test that preserves gaps in monthly observations."""
+    clean = series.dropna().astype(float)
+    if len(clean) < 5:
+        raise ValueError("at least five observations are required")
+    values = clean.to_numpy(dtype=float)
+    periods = _month_ordinals(clean.index)
+    n = len(values)
+    lags = max(1, int(4 * (n / 100) ** (2 / 9)))
+    lags = min(lags, max(0, int(periods.max() - periods.min())))
+    residual = values - values.mean()
+    long_run_sum = float(residual @ residual)
+    for lag in range(1, lags + 1):
+        left = np.flatnonzero(np.isin(periods + lag, periods))
+        if not len(left):
+            continue
+        right_lookup = {period: i for i, period in enumerate(periods)}
+        right = np.asarray([right_lookup[periods[i] + lag] for i in left])
+        weight = 1.0 - lag / (lags + 1.0)
+        long_run_sum += 2.0 * weight * float(residual[left] @ residual[right])
+    variance_mean = max(long_run_sum, 0.0) / (n * n)
+    standard_error = float(np.sqrt(variance_mean))
+    t_stat = values.mean() / standard_error if standard_error > 0 else np.nan
+    p_value = float(2.0 * norm.sf(abs(t_stat))) if np.isfinite(t_stat) else np.nan
+    return pd.Series({
+        "mean": float(values.mean()),
+        "hac_std_error": standard_error,
+        "t_stat": float(t_stat),
+        "p_value": p_value,
+        "observations": n,
+        "hac_lags": lags,
+    })
+
+
 def _hac_slope(
     dependent: pd.Series, regressor: pd.Series, min_observations: int = 12
 ) -> pd.Series:
@@ -211,15 +252,35 @@ def _hac_slope(
             "observations": len(pair),
         })
     design = sm.add_constant(pair["x"].to_numpy(dtype=float))
-    model = sm.OLS(pair["y"].to_numpy(dtype=float), design).fit(
-        cov_type="HAC",
-        cov_kwds={"maxlags": max(1, int(4 * (len(pair) / 100) ** (2 / 9)))},
-    )
+    values = pair["y"].to_numpy(dtype=float)
+    beta = np.linalg.lstsq(design, values, rcond=None)[0]
+    residual = values - design @ beta
+    periods = _month_ordinals(pair.index)
+    n, k = design.shape
+    lags = max(1, int(4 * (n / 100) ** (2 / 9)))
+    lags = min(lags, max(0, int(periods.max() - periods.min())))
+    meat = (design * residual[:, None]).T @ (design * residual[:, None])
+    for lag in range(1, lags + 1):
+        left = np.flatnonzero(np.isin(periods + lag, periods))
+        if not len(left):
+            continue
+        right_lookup = {period: i for i, period in enumerate(periods)}
+        right = np.asarray([right_lookup[periods[i] + lag] for i in left])
+        score_left = design[left] * residual[left, None]
+        score_right = design[right] * residual[right, None]
+        weight = 1.0 - lag / (lags + 1.0)
+        cross = score_left.T @ score_right
+        meat += weight * (cross + cross.T)
+    bread = np.linalg.pinv(design.T @ design)
+    covariance = bread @ meat @ bread
+    standard_error = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    t_stat = beta[1] / standard_error[1] if standard_error[1] > 0 else np.nan
+    p_value = float(2.0 * norm.sf(abs(t_stat))) if np.isfinite(t_stat) else np.nan
     return pd.Series({
-        "effect": float(model.params[1]),
-        "t_stat": float(model.tvalues[1]),
-        "p_value": float(model.pvalues[1]),
-        "observations": int(model.nobs),
+        "effect": float(beta[1]),
+        "t_stat": float(t_stat),
+        "p_value": p_value,
+        "observations": n,
     })
 
 
@@ -288,7 +349,7 @@ def evaluate_hypothesis_suite(
         ic = information_coefficients(signals[key], realised_returns)["Rank IC"]
         ic_panels[code] = ic
         clean = ic.dropna()
-        test = hac_mean_test(clean) if len(clean) >= 5 else pd.Series(dtype=float)
+        test = _hac_mean_irregular(clean) if len(clean) >= 5 else pd.Series(dtype=float)
         effect = float(test.get("mean", np.nan))
         p_value = float(test.get("p_value", np.nan))
         p_values.append(p_value)
