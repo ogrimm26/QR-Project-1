@@ -1,6 +1,7 @@
 """Interactive Streamlit dashboard for the momentum research experiment."""
 
 import numpy as np
+import os
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -21,6 +22,7 @@ from qr_project.multifactor import (
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
+from qr_project.sec_edgar import fetch_adjusted_monthly_prices, fetch_sec_filings
 
 st.set_page_config(
     page_title="QR Project 1 | Multi-factor Lab",
@@ -41,10 +43,13 @@ h1, h2, h3 {letter-spacing: -0.03em;}
 """, unsafe_allow_html=True)
 
 st.title("Multi-factor Research Lab")
-st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  RESEARCH DASHBOARD  /  SYNTHETIC DATA")
+st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHETIC + SEC DATA")
 
 with st.sidebar:
     st.header("Experiment controls")
+    data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices"])
+    tickers_text = st.text_input("US tickers (comma-separated)", "AAPL, MSFT, AMZN, GOOGL, JPM, XOM, WMT, COST, META, NVDA", disabled=data_source == "Synthetic")
+    sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source == "Synthetic", help="Example: QRResearch your.name@example.com")
     n_assets = st.slider("Universe size", 10, 100, 30, 5)
     years = st.slider("History (years)", 5, 20, 10)
     lookback = st.slider("Momentum lookback (months)", 3, 18, 12)
@@ -53,12 +58,27 @@ with st.sidebar:
     cost_bps = st.slider("One-way trading cost (bps)", 0, 50, 10)
     seed = st.number_input("Random seed", min_value=0, max_value=100000, value=7)
     st.divider()
-    st.caption("Synthetic data only. Results test research methodology, not investment performance.")
+    if data_source == "Synthetic":
+        st.caption("Synthetic mode is reproducible and requires no external data access.")
+    else:
+        st.caption("SEC filings + adjusted market prices. US issuers only; set a descriptive SEC User-Agent with your contact email.")
 
 @st.cache_data(show_spinner=False)
-def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
-    daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
-    prices = to_monthly_prices(daily)
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent):
+    if data_source == "Synthetic":
+        daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
+        prices = to_monthly_prices(daily)
+        filings = generate_synthetic_filings(prices, seed=int(seed))
+    else:
+        tickers = list(dict.fromkeys(
+            ticker.strip().upper() for ticker in tickers_text.split(",") if ticker.strip()
+        ))
+        if len(tickers) < 8:
+            raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
+        end = (pd.Timestamp.today().normalize() + pd.Timedelta(days=1)).date().isoformat()
+        start = (pd.Timestamp.today().normalize() - pd.DateOffset(years=int(years))).date().isoformat()
+        prices = fetch_adjusted_monthly_prices(tickers, start, end)
+        filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
     returns = prices.pct_change()
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
@@ -82,7 +102,6 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     # Multi-factor extension: all characteristics are lagged and standardised
     # cross-sectionally; ridge is refit using only strictly prior formation dates.
     raw_characteristics = build_characteristics(prices)
-    filings = generate_synthetic_filings(prices, seed=int(seed))
     fundamental_characteristics = build_pit_fundamental_characteristics(
         prices, filings
     )
@@ -157,7 +176,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
-) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed))
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent)
 
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
@@ -177,7 +196,7 @@ c3.metric("Max drawdown", f"{metrics['Maximum Drawdown']:.1%}")
 c4.metric("Avg. monthly turnover", f"{strategy.loc[strategy['net_return'].notna(), 'turnover'].mean():.1%}")
 c5.metric("Benchmark CAGR", f"{benchmark_metrics['CAGR']:.1%}")
 st.caption(
-    f"{n_assets} synthetic assets · {len(combined)} monthly observations · "
+    f"{len(prices.columns)} assets · {len(combined)} monthly observations · "
     f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
 )
 
@@ -377,8 +396,12 @@ with tab_multi:
     st.plotly_chart(fig, use_container_width=True)
     st.caption(
         "At each formation date, each fiscal-period observation is selected from "
-        "the latest vintage published on or before that date. Later revisions "
-        "cannot alter earlier historical signals."
+        "the latest vintage published on or before that date. SEC Company Facts "
+        "retains filing dates/accessions, but is not a complete restatement archive."
+        if data_source != "Synthetic" else
+        "At each formation date, each fiscal-period observation is selected from "
+        "the latest vintage published on or before that date. Later synthetic "
+        "revisions cannot alter earlier historical signals."
     )
     st.download_button(
         "Download multi-factor research outputs",
@@ -468,7 +491,8 @@ with tab_data:
 
 st.divider()
 st.caption(
-    "Research note: the universe is synthetic with heterogeneous drift and volatility. "
-    "Synthetic performance does not establish a tradable anomaly. A chronological "
-    "holdout is not a substitute for walk-forward validation."
+    "Research note: adjusted market prices and SEC XBRL are useful research inputs, "
+    "not a survivorship-bias-free institutional dataset. Historical universe membership, "
+    "delistings, filing amendments, XBRL dimensions and restatement vintages still need "
+    "dedicated treatment. Synthetic performance does not establish a tradable anomaly."
 )
