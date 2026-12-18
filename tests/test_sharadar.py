@@ -288,3 +288,87 @@ def test_fetch_daily_unadjusted_closes_for_acquisition_valuation(monkeypatch):
 
     assert closes.loc[pd.Timestamp("2020-06-15"), "OLD"] == pytest.approx(10.0)
     assert closes.loc[pd.Timestamp("2020-06-15"), "NEW"] == pytest.approx(20.0)
+
+
+def test_permaticker_mapping_is_stable_and_filters_to_sep():
+    master = pd.DataFrame([
+        {"table": "SEP", "ticker": "ABC", "permaticker": 101, "category": "Domestic Common Stock"},
+        {"table": "SEP", "ticker": "XYZ", "permaticker": 102, "category": "Domestic Common Stock Secondary Class"},
+        {"table": "SEP", "ticker": "ADR", "permaticker": 103, "category": "ADR Common Stock Primary Class"},
+        {"table": "SFP", "ticker": "ETF", "permaticker": 104, "category": "ETF"},
+    ])
+
+    mapping = sharadar.map_tickers_to_permatickers(["abc", "ADR"], master)
+    universe = sharadar.common_stock_universe(master)
+
+    assert mapping == {"ABC": "PT:101", "ADR": "PT:103"}
+    assert universe["ticker"].tolist() == ["ABC", "ADR"]
+    assert universe["asset_id"].tolist() == ["PT:101", "PT:103"]
+
+
+def test_sharadar_price_panels_use_permaticker_columns(monkeypatch):
+    raw = pd.DataFrame([
+        {"ticker": "ABC", "date": "2020-01-31", "closeadj": 9.0, "closeunadj": 10.0},
+        {"ticker": "ABC", "date": "2020-02-28", "closeadj": 10.0, "closeunadj": 11.0},
+    ])
+    master = pd.DataFrame([
+        {"table": "SEP", "ticker": "ABC", "permaticker": 101},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    adjusted, unadjusted = sharadar.fetch_sharadar_monthly_price_panels(
+        ["ABC"], "2020-01-01", "2020-02-29", api_key="sample",
+        ticker_master=master,
+    )
+
+    assert adjusted.columns.tolist() == ["PT:101"]
+    assert adjusted.iloc[-1, 0] == pytest.approx(10.0)
+    assert unadjusted.columns.tolist() == ["PT:101"]
+
+
+def test_sharadar_filings_use_permaticker_assets(monkeypatch):
+    raw = pd.DataFrame([{
+        "ticker": "ABC", "date": "2022-05-02", "reportperiod": "2022-03-31",
+        "dimension": "ARQ", "equity": 50, "assets": 100, "revenue": 30,
+        "gp": 12, "opinc": 5, "debtc": 10, "debtnc": 20, "sharesbas": 8,
+    }])
+    master = pd.DataFrame([
+        {"table": "SEP", "ticker": "ABC", "permaticker": 101},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    filings = sharadar.fetch_sharadar_filings(
+        ["ABC"], api_key="sample", ticker_master=master,
+    )
+
+    assert filings.loc[0, "asset"] == "PT:101"
+
+
+def test_terminal_events_and_membership_replay_use_permatickers():
+    master = pd.DataFrame([
+        {"table": "SEP", "ticker": "OLD", "permaticker": 201},
+        {"table": "SEP", "ticker": "NEW", "permaticker": 202},
+    ])
+    raw_events = pd.DataFrame([
+        {"date": "2020-03-31", "ticker": "OLD", "action": "historical"},
+        {"date": "2020-03-31", "ticker": "NEW", "action": "historical"},
+        {"date": "2020-06-15", "ticker": "OLD", "action": "removed"},
+    ])
+    monkeypatch = None
+    events = raw_events.copy()
+    mapping = sharadar.map_tickers_to_permatickers(["OLD", "NEW"], master)
+    events["asset_id"] = events["ticker"].map(mapping)
+    dates = pd.to_datetime(["2020-04-30", "2020-06-30"])
+    mask = sharadar.sp500_membership_mask(dates, ["PT:201", "PT:202"], events)
+
+    assert mask.loc[dates[0], "PT:201"]
+    assert not mask.loc[dates[1], "PT:201"]
+    assert mask.loc[dates[1], "PT:202"]
+
+    eligible = pd.DataFrame({"PT:201": [True, True]}, index=dates)
+    actions = pd.DataFrame([{
+        "date": "2020-04-15", "ticker": "OLD", "asset_id": "PT:201",
+        "action": "delisted",
+    }])
+    terminal = sharadar.apply_terminal_event_mask(eligible, actions)
+    assert terminal["PT:201"].tolist() == [True, False]
