@@ -162,3 +162,20 @@ def test_last_trade_liquidation_does_not_hide_pre_delisting_gaps():
     result = sharadar.apply_last_trade_liquidation(returns, actions)
 
     assert pd.isna(result.loc[dates[1], "OLD"])
+
+def test_price_panels_preserve_missing_history_for_ipo_and_delisted_names(monkeypatch):
+    raw = pd.DataFrame([
+        {"ticker": "ABC", "date": "2020-01-31", "closeadj": 10.0, "closeunadj": 10.0},
+        {"ticker": "ABC", "date": "2020-02-28", "closeadj": 11.0, "closeunadj": 11.0},
+        {"ticker": "ABC", "date": "2020-03-31", "closeadj": 12.0, "closeunadj": 12.0},
+    ])
+    monkeypatch.setattr(sharadar, "_fetch_table", lambda *a, **k: raw.copy())
+
+    adjusted, unadjusted = sharadar.fetch_sharadar_monthly_price_panels(
+        ["ABC", "XYZ"], "2020-01-01", "2020-03-31", api_key="sample"
+    )
+
+    assert list(adjusted.columns) == ["ABC", "XYZ"]
+    assert adjusted["ABC"].notna().all()
+    assert adjusted["XYZ"].isna().all()
+    assert unadjusted["XYZ"].isna().all()
