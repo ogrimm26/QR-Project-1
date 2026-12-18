@@ -51,6 +51,21 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 10. Refit Ridge and Elastic Net models on a rolling 60-month window. Estimate Fama–MacBeth characteristic payoffs by running a cross-sectional OLS each prior month and averaging the slopes over the same window. All models require 24 prior usable months.
 11. Compare rank IC, cross-sectional out-of-sample R², predicted-score quintiles, coefficients and net portfolio returns on identical forecast dates.
 
+## Point-in-time filing data contract
+
+`build_pit_fundamental_characteristics` accepts a provider-neutral filing table with one row per asset, fiscal period and vintage:
+
+| Field | Meaning |
+|---|---|
+| `asset` | Stable security identifier |
+| `fiscal_period_end` | End of the accounting period |
+| `available_date` | First date this particular vintage was public |
+| `revision` | Vintage sequence number |
+| `book_equity`, `total_assets`, `revenue`, `gross_profit`, `operating_income`, `total_debt` | Accounting fields |
+| `shares_outstanding` | Shares used to estimate formation-date market capitalisation |
+
+`validate_filings` checks date ordering, duplicate vintage timestamps, numeric fields and denominator validity. To use a real dataset, map its original filing/publication timestamp and each historical vintage into this schema; do not substitute fiscal-period end dates for publication dates or overwrite older vintages with restated values.
+
 ## Statistical definitions
 
 - **12–1 momentum:** at formation row t, use P[t−1] / P[t−13] − 1: a 12-month cumulative return ending one month before the signal date. The backtest applies formation weights to the following month's return.
