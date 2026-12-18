@@ -129,7 +129,7 @@ def _ticker_identity_map(ticker_master: pd.DataFrame) -> dict[str, str]:
         raise ValueError(f"ticker_master missing columns: {sorted(missing)}")
     master = ticker_master.copy()
     if "table" in master:
-        master = master.loc[master["table"].astype(str).str.upper().eq("SEP")]
+        master = master.loc[master["table"].astype(str).str.upper().eq("STOCKS")]
     master["ticker"] = master["ticker"].astype(str).str.upper().str.strip()
     master["asset_id"] = master["permaticker"].map(_permaticker_key)
     pairs = master[["ticker", "asset_id"]].drop_duplicates()
@@ -165,7 +165,7 @@ def common_stock_universe(
         raise ValueError(f"ticker_master missing columns: {sorted(missing)}")
     frame = ticker_master.copy()
     if "table" in frame:
-        frame = frame.loc[frame["table"].astype(str).str.upper().eq("SEP")]
+        frame = frame.loc[frame["table"].astype(str).str.upper().eq("STOCKS")]
     category = frame["category"].astype(str).str.lower()
     keep = category.str.contains("common stock", regex=False)
     keep &= ~category.str.contains("secondary class", regex=False)
