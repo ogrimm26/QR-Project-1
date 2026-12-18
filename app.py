@@ -22,7 +22,7 @@ from qr_project.multifactor import (
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
 )
-from qr_project.sec_edgar import fetch_adjusted_monthly_prices, fetch_sec_filings
+from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 
 st.set_page_config(
     page_title="QR Project 1 | Multi-factor Lab",
@@ -68,6 +68,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
         prices = to_monthly_prices(daily)
+        market_prices = prices
         filings = generate_synthetic_filings(prices, seed=int(seed))
     else:
         tickers = list(dict.fromkeys(
@@ -77,7 +78,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
         end = (pd.Timestamp.today().normalize() + pd.Timedelta(days=1)).date().isoformat()
         start = (pd.Timestamp.today().normalize() - pd.DateOffset(years=int(years))).date().isoformat()
-        prices = fetch_adjusted_monthly_prices(tickers, start, end)
+        prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
         filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
     returns = prices.pct_change()
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
@@ -103,7 +104,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     # cross-sectionally; ridge is refit using only strictly prior formation dates.
     raw_characteristics = build_characteristics(prices)
     fundamental_characteristics = build_pit_fundamental_characteristics(
-        prices, filings
+        prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
     standardized = standardize_characteristics(raw_characteristics)
