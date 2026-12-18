@@ -25,7 +25,7 @@ from qr_project.fundamentals import (
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
-    fetch_ticker_master, fetch_sp500_membership_events, sp500_membership_mask,
+    fetch_ticker_master, common_stock_universe, fetch_sp500_membership_events, sp500_membership_mask,
     fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
     apply_terminal_event_mask, fetch_sharadar_daily_unadjusted_closes,
     apply_acquisition_consideration,
@@ -61,10 +61,20 @@ with st.sidebar:
         disabled=data_source != "Sharadar (point-in-time)",
         help="Reconstruct eligible constituents at each monthly formation date. Requires Sharadar S&P 500 history.",
     )
+    use_common_stock_sample = st.checkbox(
+        "Sample the broader US common-stock universe",
+        value=False,
+        disabled=data_source != "Sharadar (point-in-time)" or use_sp500_universe,
+        help="Draw a deterministic sample from active and delisted primary common stocks in Sharadar's SEP securities master. Requires a subscription for full price/fundamental coverage.",
+    )
+    broad_universe_size = st.slider(
+        "Broad-universe sample size", 100, 2000, 500, 100,
+        disabled=(data_source != "Sharadar (point-in-time)" or not use_common_stock_sample),
+    )
     tickers_text = st.text_input(
         "US tickers (comma-separated)",
         "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT",
-        disabled=(data_source == "Synthetic" or use_sp500_universe),
+        disabled=(data_source == "Synthetic" or use_sp500_universe or use_common_stock_sample),
     )
     sharadar_api_key = st.text_input(
         "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
@@ -88,10 +98,10 @@ with st.sidebar:
     elif data_source == "SEC EDGAR + market prices":
         st.caption("SEC filings + adjusted market prices. US issuers only; set a descriptive SEC User-Agent with your contact email.")
     else:
-        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe. Missing returns on held positions are rejected unless a terminal event supports the documented last-trade liquidation convention.")
+        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; the broad common-stock sample requires subscribed coverage. Security histories are keyed by permanent identifiers, not recycled ticker labels. Missing returns on held positions are rejected unless a terminal event supports the documented last-trade liquidation convention.")
 
 @st.cache_data(show_spinner=False)
-def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe):
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size):
     universe_mask = None
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
@@ -118,6 +128,13 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                     )
                 ]
                 tickers = sorted(relevant["ticker"].dropna().astype(str).str.upper().unique())
+            elif use_common_stock_sample:
+                candidates = common_stock_universe(ticker_master)
+                if len(candidates) < 8:
+                    raise ValueError("Sharadar ticker master returned fewer than eight common stocks.")
+                sample_size = min(int(broad_universe_size), len(candidates))
+                sampled = candidates.sample(n=sample_size, random_state=int(seed))
+                tickers = sorted(sampled["ticker"].astype(str).str.upper().tolist())
             else:
                 tickers = list(dict.fromkeys(
                     ticker.strip().upper()
@@ -132,6 +149,13 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 tickers, start, end, api_key=sharadar_api_key,
                 ticker_master=ticker_master,
             )
+            covered_assets = int(prices.notna().any(axis=0).sum())
+            if covered_assets < 8:
+                raise ValueError(
+                    "Sharadar returned fewer than eight securities with price coverage. "
+                    "The public sample key only covers its 30 Dow constituents; "
+                    "use a subscribed key for this selected universe."
+                )
             corporate_actions = fetch_sharadar_corporate_actions(
                 start, end, api_key=sharadar_api_key, tickers=tickers,
                 ticker_master=ticker_master,
@@ -297,7 +321,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
-) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe)
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
