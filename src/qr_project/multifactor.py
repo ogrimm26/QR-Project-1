@@ -19,7 +19,7 @@ def build_characteristics(prices: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """
     if prices.empty or (prices <= 0).any().any():
         raise ValueError("prices must be non-empty and strictly positive")
-    returns = prices.pct_change()
+    returns = prices.pct_change(fill_method=None)
     lagged_returns = returns.shift(1)
     return {
         "momentum_12_1": prices.shift(1).div(prices.shift(13)).sub(1.0),
