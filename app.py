@@ -136,10 +136,12 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
             "Out-of-sample": combined[name].iloc[split:],
         }
         for sample_name, sample in samples.items():
-            stats = performance_summary(sample)
-            stats["Strategy"] = name
-            stats["Sample"] = sample_name
-            rows.append(stats)
+            stats = performance_summary(sample).to_dict()
+            rows.append({
+                **stats,
+                "Strategy": name,
+                "Sample": sample_name,
+            })
     summary = pd.DataFrame(rows).set_index(["Strategy", "Sample"])
     return (
         prices, returns, signal, strategy, combined, ic, quantiles, summary,
