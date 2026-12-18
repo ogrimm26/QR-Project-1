@@ -134,3 +134,31 @@ def test_equal_weight_benchmark_respects_historical_universe():
 
     assert weights.loc[dates[0], "MEMBER"] == pytest.approx(1.0)
     assert weights.loc[dates[0], "NONMEMBER"] == 0.0
+
+def test_last_trade_liquidation_only_fills_returns_after_delisting_month():
+    dates = pd.date_range("2020-01-31", periods=4, freq="ME")
+    returns = pd.DataFrame(
+        {"OLD": [float("nan"), -0.8, float("nan"), float("nan")]},
+        index=dates,
+    )
+    actions = pd.DataFrame([
+        {"date": "2020-02-14", "ticker": "OLD", "action": "delisted"}
+    ])
+
+    result = sharadar.apply_last_trade_liquidation(returns, actions)
+
+    assert result.loc[dates[1], "OLD"] == pytest.approx(-0.8)
+    assert result.loc[dates[2], "OLD"] == pytest.approx(0.0)
+    assert result.loc[dates[3], "OLD"] == pytest.approx(0.0)
+
+
+def test_last_trade_liquidation_does_not_hide_pre_delisting_gaps():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    returns = pd.DataFrame({"OLD": [float("nan"), float("nan"), float("nan")]}, index=dates)
+    actions = pd.DataFrame([
+        {"date": "2020-03-15", "ticker": "OLD", "action": "delisted"}
+    ])
+
+    result = sharadar.apply_last_trade_liquidation(returns, actions)
+
+    assert pd.isna(result.loc[dates[1], "OLD"])
