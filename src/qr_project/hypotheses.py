@@ -161,6 +161,12 @@ def build_hypothesis_features(
     missing = required.difference(standardized)
     if missing:
         raise ValueError(f"standardized characteristics missing: {sorted(missing)}")
+    for name in required:
+        frame = standardized[name]
+        if not frame.index.equals(prices.index) or not frame.columns.equals(prices.columns):
+            raise ValueError(
+                f"standardized characteristic {name} must have the same axes as prices"
+            )
 
     signals = {
         name: standardized[name].copy()
