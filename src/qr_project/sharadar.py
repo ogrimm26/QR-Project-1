@@ -721,6 +721,7 @@ def fetch_sp500_universe_history(
     formation_dates: pd.DatetimeIndex | list,
     *,
     api_key: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
 ) -> dict[pd.Timestamp, set[str]]:
     """Return S&P 500 constituent sets keyed by each formation date."""
     dates = pd.DatetimeIndex(pd.to_datetime(formation_dates)).normalize().unique()
@@ -730,8 +731,10 @@ def fetch_sp500_universe_history(
         dates.min().date().isoformat(),
         dates.max().date().isoformat(),
         api_key=api_key,
+        ticker_master=ticker_master,
     )
-    tickers = events["ticker"].dropna().astype(str).str.upper().unique()
+    identity_column = "asset_id" if "asset_id" in events.columns else "ticker"
+    tickers = events[identity_column].dropna().astype(str).str.upper().unique()
     mask = sp500_membership_mask(dates, tickers, events)
     return {
         date: set(mask.columns[mask.loc[date]])
