@@ -188,7 +188,7 @@ def build_pit_fundamental_characteristics(
     """
     if prices.empty or not prices.index.is_monotonic_increasing:
         raise ValueError("prices must have a non-empty increasing date index")
-    filings = validate_filings(filings, required_assets=list(prices.columns))
+    filings = validate_filings(filings)
     market_prices = prices if market_prices is None else market_prices
     if not market_prices.index.equals(prices.index) or not market_prices.columns.equals(prices.columns):
         raise ValueError("market_prices must have the same axes as prices")
