@@ -1,0 +1,241 @@
+"""Interactive Streamlit dashboard for the momentum research experiment."""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from qr_project.backtest import backtest, equal_weight_benchmark, top_quantile_weights
+from qr_project.data import generate_daily_returns, to_monthly_prices
+from qr_project.factors import momentum_signal
+from qr_project.metrics import performance_summary
+from qr_project.research import (
+    drawdown_series, forward_returns, hac_mean_test,
+    information_coefficients, quantile_portfolio_returns, rolling_sharpe,
+)
+
+st.set_page_config(
+    page_title="QR Project 1 | Momentum Lab",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+st.markdown("""
+<style>
+.block-container {padding-top: 1.8rem; padding-bottom: 3rem;}
+[data-testid="stMetric"] {
+  background: #111827; border: 1px solid #263244;
+  padding: 14px 16px; border-radius: 10px;
+}
+[data-testid="stMetricLabel"] {color: #9ca3af;}
+h1, h2, h3 {letter-spacing: -0.03em;}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("Momentum Research Lab")
+st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  RESEARCH DASHBOARD  /  SYNTHETIC DATA")
+
+with st.sidebar:
+    st.header("Experiment controls")
+    n_assets = st.slider("Universe size", 10, 100, 30, 5)
+    years = st.slider("History (years)", 5, 20, 10)
+    lookback = st.slider("Momentum lookback (months)", 3, 18, 12)
+    skip = st.slider("Skip recent months", 0, 3, 1)
+    quantile = st.slider("Long portfolio fraction", 0.05, 0.50, 0.20, 0.05)
+    cost_bps = st.slider("One-way trading cost (bps)", 0, 50, 10)
+    seed = st.number_input("Random seed", min_value=0, max_value=100000, value=7)
+    st.divider()
+    st.caption("Synthetic data only. Results test research methodology, not investment performance.")
+
+@st.cache_data(show_spinner=False)
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
+    daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
+    prices = to_monthly_prices(daily)
+    returns = prices.pct_change()
+    signal = momentum_signal(prices, lookback=lookback, skip=skip)
+    realised = forward_returns(prices)
+    weights = top_quantile_weights(signal, quantile=quantile)
+    strategy = backtest(returns, weights, cost_bps=cost_bps)
+    benchmark_weights = equal_weight_benchmark(returns)
+    benchmark = backtest(returns, benchmark_weights, cost_bps=0)
+    ic = information_coefficients(signal, realised)
+    quantiles = quantile_portfolio_returns(signal, realised, n_quantiles=5)
+    combined = pd.DataFrame({
+        "Momentum (net)": strategy["net_return"],
+        "Equal weight": benchmark["net_return"],
+    }).dropna()
+    split = int(len(combined) * 0.70)
+    rows = []
+    for name in combined:
+        samples = {
+            "Full sample": combined[name],
+            "In-sample": combined[name].iloc[:split],
+            "Out-of-sample": combined[name].iloc[split:],
+        }
+        for sample_name, sample in samples.items():
+            stats = performance_summary(sample)
+            stats["Strategy"] = name
+            stats["Sample"] = sample_name
+            rows.append(stats)
+    summary = pd.DataFrame(rows).set_index(["Strategy", "Sample"])
+    return prices, returns, signal, strategy, combined, ic, quantiles, summary
+
+(
+    prices, returns, signal, strategy, combined, ic, quantiles, summary,
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed))
+
+momentum = combined["Momentum (net)"]
+benchmark_returns = combined["Equal weight"]
+metrics = performance_summary(momentum)
+benchmark_metrics = performance_summary(benchmark_returns)
+valid_ic = ic["Rank IC"].dropna()
+try:
+    ic_test = hac_mean_test(valid_ic)
+except ValueError:
+    ic_test = pd.Series(dtype=float)
+
+st.markdown("### Strategy snapshot")
+c1, c2, c3, c4, c5 = st.columns(5)
+c1.metric("Strategy CAGR", f"{metrics['CAGR']:.1%}")
+c2.metric("Sharpe ratio", f"{metrics['Sharpe Ratio']:.2f}")
+c3.metric("Max drawdown", f"{metrics['Maximum Drawdown']:.1%}")
+c4.metric("Avg. monthly turnover", f"{strategy['turnover'].mean():.1%}")
+c5.metric("Benchmark CAGR", f"{benchmark_metrics['CAGR']:.1%}")
+st.caption(
+    f"{n_assets} synthetic assets · {len(combined)} monthly observations · "
+    f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
+)
+
+tab_perf, tab_factor, tab_risk, tab_data = st.tabs(
+    ["Performance", "Factor diagnostics", "Risk & robustness", "Data"]
+)
+
+with tab_perf:
+    left, right = st.columns([1.7, 1])
+    with left:
+        wealth = (1 + combined).cumprod()
+        fig = px.line(
+            wealth, x=wealth.index, y=wealth.columns,
+            title="Growth of 1 unit of capital",
+            labels={"value": "Portfolio value", "variable": "Portfolio"},
+        )
+        fig.update_layout(legend_title_text="", hovermode="x unified")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        dd = pd.DataFrame({
+            "Momentum": drawdown_series(momentum),
+            "Equal weight": drawdown_series(benchmark_returns),
+        })
+        fig = px.area(dd, x=dd.index, y=dd.columns, title="Drawdown")
+        fig.update_layout(yaxis_tickformat=".0%", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Performance by sample")
+    st.dataframe(
+        summary.reset_index().style.format({
+            "CAGR": "{:.2%}", "Annualised Volatility": "{:.2%}",
+            "Sharpe Ratio": "{:.2f}", "Maximum Drawdown": "{:.2%}",
+            "Total Return": "{:.2%}",
+        }),
+        use_container_width=True, hide_index=True,
+    )
+    st.subheader("Monthly returns")
+    st.line_chart(combined)
+
+with tab_factor:
+    a, b, c = st.columns(3)
+    a.metric("Mean rank IC", f"{valid_ic.mean():.3f}" if not valid_ic.empty else "N/A")
+    b.metric("Rank IC HAC t-stat", f"{ic_test['t_stat']:.2f}" if "t_stat" in ic_test else "N/A")
+    c.metric("Rank IC p-value", f"{ic_test['p_value']:.3f}" if "p_value" in ic_test else "N/A")
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=ic.index, y=ic["IC"], name="Pearson IC"))
+    fig.add_trace(go.Scatter(x=ic.index, y=ic["Rank IC"], name="Rank IC"))
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(title="Monthly information coefficients", hovermode="x unified")
+    st.plotly_chart(fig, use_container_width=True)
+
+    quantile_long = quantiles.melt(
+        ignore_index=False, var_name="Portfolio", value_name="Forward return"
+    ).reset_index()
+    fig = px.box(
+        quantile_long, x="Portfolio", y="Forward return", points="outliers",
+        title="Forward-return distribution by signal quantile",
+    )
+    fig.update_layout(yaxis_tickformat=".0%")
+    st.plotly_chart(fig, use_container_width=True)
+
+    means = quantiles.mean().rename("Mean monthly return").rename_axis("Portfolio").reset_index()
+    fig = px.bar(means, x="Portfolio", y="Mean monthly return", title="Average forward return by quantile")
+    fig.update_layout(yaxis_tickformat=".2%")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        "IC is the cross-sectional correlation between the signal at formation and "
+        "the next month's asset returns. HAC inference adjusts for serial dependence."
+    )
+
+with tab_risk:
+    left, right = st.columns(2)
+    with left:
+        sharpe = rolling_sharpe(momentum, window=12)
+        fig = px.line(sharpe, title="12-month rolling Sharpe ratio")
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        fig = px.line(strategy["turnover"], title="Monthly one-way turnover")
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Transaction-cost sensitivity")
+    cost_rows = []
+    weights = top_quantile_weights(signal, quantile=quantile)
+    for bps in (0, 5, 10, 20, 30, 50):
+        bt = backtest(returns, weights, cost_bps=bps)
+        sample = bt["net_return"].reindex(momentum.index)
+        stats = performance_summary(sample)
+        cost_rows.append({
+            "Cost (bps)": bps, "CAGR": stats["CAGR"],
+            "Sharpe": stats["Sharpe Ratio"],
+            "Maximum drawdown": stats["Maximum Drawdown"],
+        })
+    cost_frame = pd.DataFrame(cost_rows)
+    fig = px.line(cost_frame, x="Cost (bps)", y="CAGR", markers=True, title="CAGR versus one-way trading cost")
+    fig.update_layout(yaxis_tickformat=".1%")
+    st.plotly_chart(fig, use_container_width=True)
+    st.dataframe(
+        cost_frame.style.format({
+            "CAGR": "{:.2%}", "Sharpe": "{:.2f}",
+            "Maximum drawdown": "{:.2%}",
+        }),
+        use_container_width=True, hide_index=True,
+    )
+
+with tab_data:
+    st.subheader("Latest factor scores")
+    latest = signal.dropna(how="all").iloc[-1].dropna().sort_values(ascending=False)
+    st.dataframe(
+        latest.rename("Momentum signal").to_frame().style.format("{:.2%}"),
+        use_container_width=True,
+    )
+    st.download_button(
+        "Download monthly strategy returns",
+        data=combined.to_csv().encode("utf-8"),
+        file_name="monthly_returns.csv", mime="text/csv",
+    )
+    st.download_button(
+        "Download factor diagnostics",
+        data=ic.join(quantiles).to_csv().encode("utf-8"),
+        file_name="factor_diagnostics.csv", mime="text/csv",
+    )
+    st.download_button(
+        "Download performance summary",
+        data=summary.to_csv().encode("utf-8"),
+        file_name="performance_summary.csv", mime="text/csv",
+    )
+
+st.divider()
+st.caption(
+    "Research note: the universe is synthetic with heterogeneous drift and volatility. "
+    "Synthetic performance does not establish a tradable anomaly. A chronological "
+    "holdout is not a substitute for walk-forward validation."
+)
