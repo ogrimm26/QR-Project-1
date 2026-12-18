@@ -1,6 +1,6 @@
 # QR Project 1 — Multi-factor Research Lab
 
-A reproducible quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from a synthetic point-in-time filing panel, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
+A quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from either reproducible synthetic filings or a real-data path using SEC EDGAR and adjusted market prices, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
 
 ## Launch the dashboard
 
@@ -26,6 +26,33 @@ The hosted app will update when changes are pushed to the selected branch. Hosti
 ## Research question
 
 Do point-in-time accounting characteristics add cross-sectional predictive information beyond price signals, and how do regularised forecasts compare with rolling Fama–MacBeth estimates out of sample?
+
+## Real-data mode
+
+The dashboard has three data modes: **Synthetic**, **SEC EDGAR + market prices**, and **Sharadar (point-in-time)**.
+
+- Enter a cross-section of US ticker symbols (at least eight).
+- Supply a descriptive SEC User-Agent containing a contact email, as required by EDGAR fair-access guidance.
+- Adjusted historical prices are retrieved through `yfinance`; US-GAAP company facts are retrieved from SEC `data.sec.gov`.
+- SEC observations are joined within filing accession numbers. The reported filing date is retained, while `available_date` is conservatively set to the following calendar day because the Company Facts API does not provide an intraday availability timestamp.
+- Filing vintages are retained by fiscal period and filing date. Later filings do not rewrite earlier signals in the project's point-in-time selection logic.
+
+Install with `pip install -e ".[dev]"` (the `yfinance` dependency is included). SEC mode requires an internet connection and SEC User-Agent contact information.
+
+### Sharadar mode
+
+- Select **Sharadar (point-in-time)** and enter a comma-separated US ticker universe.
+- The dashboard retrieves as-reported quarterly fundamentals (ARQ) and daily prices from Sharadar. Filing-date observations are made available from the following calendar day, conservatively avoiding same-day look-ahead when no intraday publication time is supplied.
+- Dividend-adjusted close is used for return calculations; unadjusted close is kept separately for market-cap calculations.
+- Set `SHARADAR_API_KEY` in the environment or enter a key in the sidebar. The default public test key is limited to the 30 Dow Jones constituents and the latest five years; a subscription is required for the broader active/delisted universe and deeper history.
+- Enable **Use historical S&P 500 membership** to fetch the union of securities appearing in the requested period's quarterly snapshots and effective additions/removals, then reconstruct index eligibility at every monthly formation date. Price and fundamental requests are batched to keep API queries bounded.
+- The securities panel preserves pre-IPO and post-delisting gaps rather than forward-filling prices or dropping every security that lacks a complete history. Cross-sectional signals, model training, portfolio weights and the equal-weight benchmark are restricted to securities eligible at each formation date.
+- Corporate-action terminal dates are treated as last-trade dates. For acquisitions, final cash-per-share and stock-exchange-ratio terms are valued using the acquirer's unadjusted close on the target's last trade date; cash and stock components are additive when both are supplied. For ordinary delistings without per-share recovery terms, the position exits at the last observed close. Sharadar's generic delisted-action value is final market capitalisation, not a per-share recovery. Subsequent missing returns are treated as cash (zero return), and positions cannot be re-formed after the terminal date. Missing returns while a position is held and no terminal action explains the gap cause the backtest to stop rather than silently assume zero.
+
+The Sharadar adapter lives in `src/qr_project/sharadar.py`. It keeps provider-specific fields at the boundary and returns the same filing schema consumed by the point-in-time characteristics engine. The public test key can validate the API plumbing but is restricted to the 30 Dow constituents and five years across the sample tables; it cannot demonstrate the full delisted universe or a complete 500-name S&P membership history. A subscribed key is needed to validate those capabilities end to end. Sharadar describes its ARQ/ARY/ART dimensions as as-reported observations indexed by filing date; MR dimensions include restatements and should not be substituted into historical backtests.
+
+
+**Data limitations:** SEC Company Facts is a convenient extracted XBRL feed, not a complete historical restatement archive. It may omit issuer-specific/custom taxonomy facts, dimensional facts, or required concepts. Annual duration facts can appear where a quarterly fact is unavailable. `yfinance` is a convenient research interface, not an institutional point-in-time market-data vendor. The Sharadar S&P 500 mode provides point-in-time index membership for the S&P 500 only; it is not a complete historical US exchange universe. Acquisition consideration is incorporated where Sharadar supplies final cash/stock terms; ordinary delistings without recovery terms still use last-trade close as an explicit fallback rather than an invented delisting return. Full ticker-change/permaticker lineage and every corporate-action adjustment still require further validation. Treat outputs as exploratory research, not a tradable performance record.
 
 ## Dashboard
 
@@ -88,6 +115,8 @@ Sidebar controls allow changes to universe size, history, momentum lookback, ski
 - `src/qr_project/research.py` — IC, quantile portfolios, HAC inference, drawdowns
 - `src/qr_project/multifactor.py` — lagged price signals, Ridge/Elastic Net/Fama–MacBeth walk-forward forecasts, OOS R²
 - `src/qr_project/fundamentals.py` — synthetic filings, publication lags, revision vintages, point-in-time accounting signals
+- `src/qr_project/sec_edgar.py` — SEC company-facts adapter, accession-aware filing vintages, adjusted market-price loader
+- `src/qr_project/sharadar.py` — Sharadar as-reported filing adapter, adjusted/unadjusted prices, delisting events, and S&P 500 membership replay
 - `src/qr_project/run_experiment.py` — command-line experiment and CSV output
 - `tests/` — unit and invariant tests
 
@@ -97,7 +126,7 @@ Run the tests with:
 
 ## Important limitations
 
-The universe and filings are synthetic. Reporting lags and revisions demonstrate point-in-time mechanics but are not calibrated to any market, issuer population or regulatory regime. Results are not evidence of a real-world trading edge. The project does not include real filing identifiers, filing amendments, restatement taxonomies, delistings, corporate actions, market impact, borrow costs, liquidity constraints or point-in-time universe membership. Model hyperparameters are fixed rather than selected in a nested validation loop; the model comparison is a research baseline, not a production forecast.
+Synthetic mode remains available. SEC mode uses SEC XBRL and adjusted prices, but it is not a survivorship-bias-free or fully restatement-aware dataset. Sharadar mode can use historical/delisted securities and provides S&P 500 membership events, but the current dashboard still accepts an explicit ticker list rather than applying a historical membership set at every formation date. Results are not evidence of a real-world trading edge. The project does not yet include complete execution/settlement treatment, market impact, borrow costs, liquidity constraints or a fully point-in-time security master. Model hyperparameters are fixed rather than selected in a nested validation loop; the model comparison is a research baseline, not a production forecast.
 
 
 ## Research inspiration

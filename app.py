@@ -1,6 +1,7 @@
 """Interactive Streamlit dashboard for the momentum research experiment."""
 
 import numpy as np
+import os
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -20,6 +21,14 @@ from qr_project.multifactor import (
 )
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, generate_synthetic_filings,
+)
+from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
+from qr_project.sharadar import (
+    fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
+    fetch_ticker_master, fetch_sp500_membership_events, sp500_membership_mask,
+    fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
+    apply_terminal_event_mask, fetch_sharadar_daily_unadjusted_closes,
+    apply_acquisition_consideration,
 )
 
 st.set_page_config(
@@ -41,30 +50,155 @@ h1, h2, h3 {letter-spacing: -0.03em;}
 """, unsafe_allow_html=True)
 
 st.title("Multi-factor Research Lab")
-st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  RESEARCH DASHBOARD  /  SYNTHETIC DATA")
+st.caption("CROSS-SECTIONAL EQUITY FACTORS  /  POINT-IN-TIME RESEARCH  /  SYNTHETIC + SEC + SHARADAR DATA")
 
 with st.sidebar:
     st.header("Experiment controls")
+    data_source = st.selectbox("Data source", ["Synthetic", "SEC EDGAR + market prices", "Sharadar (point-in-time)"])
+    use_sp500_universe = st.checkbox(
+        "Use historical S&P 500 membership",
+        value=False,
+        disabled=data_source != "Sharadar (point-in-time)",
+        help="Reconstruct eligible constituents at each monthly formation date. Requires Sharadar S&P 500 history.",
+    )
+    tickers_text = st.text_input(
+        "US tickers (comma-separated)",
+        "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT",
+        disabled=(data_source == "Synthetic" or use_sp500_universe),
+    )
+    sharadar_api_key = st.text_input(
+        "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
+        type="password", disabled=data_source != "Sharadar (point-in-time)",
+        help="The public test key is limited to 30 Dow constituents and five years. Set SHARADAR_API_KEY for subscribed coverage.",
+    )
+    sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source != "SEC EDGAR + market prices", help="Example: QRResearch your.name@example.com")
     n_assets = st.slider("Universe size", 10, 100, 30, 5)
-    years = st.slider("History (years)", 5, 20, 10)
+    years = st.slider(
+        "History (years)", 5, 20,
+        5 if data_source == "Sharadar (point-in-time)" else 10,
+    )
     lookback = st.slider("Momentum lookback (months)", 3, 18, 12)
     skip = st.slider("Skip recent months", 0, 3, 1)
     quantile = st.slider("Long portfolio fraction", 0.05, 0.50, 0.20, 0.05)
     cost_bps = st.slider("One-way trading cost (bps)", 0, 50, 10)
     seed = st.number_input("Random seed", min_value=0, max_value=100000, value=7)
     st.divider()
-    st.caption("Synthetic data only. Results test research methodology, not investment performance.")
+    if data_source == "Synthetic":
+        st.caption("Synthetic mode is reproducible and requires no external data access.")
+    elif data_source == "SEC EDGAR + market prices":
+        st.caption("SEC filings + adjusted market prices. US issuers only; set a descriptive SEC User-Agent with your contact email.")
+    else:
+        st.caption("Sharadar as-reported fundamentals and adjusted/unadjusted prices. The test key is limited to 30 Dow constituents and five years; subscribed keys unlock the licensed universe. Missing returns on held positions are rejected unless a terminal event supports the documented last-trade liquidation convention.")
 
 @st.cache_data(show_spinner=False)
-def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
-    daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
-    prices = to_monthly_prices(daily)
-    returns = prices.pct_change()
+def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe):
+    universe_mask = None
+    if data_source == "Synthetic":
+        daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
+        prices = to_monthly_prices(daily)
+        market_prices = prices
+        filings = generate_synthetic_filings(prices, seed=int(seed))
+    else:
+        last_completed_month = (
+            pd.Timestamp.today().normalize().replace(day=1) - pd.Timedelta(days=1)
+        )
+        end = last_completed_month.date().isoformat()
+        start = (last_completed_month - pd.DateOffset(years=int(years))).date().isoformat()
+        universe_mask = None
+        if data_source == "Sharadar (point-in-time)":
+            ticker_master = fetch_ticker_master(api_key=sharadar_api_key)
+            if use_sp500_universe:
+                membership_events = fetch_sp500_membership_events(
+                    start, end, api_key=sharadar_api_key,
+                    ticker_master=ticker_master,
+                )
+                relevant = membership_events.loc[
+                    membership_events["action"].astype(str).str.lower().isin(
+                        ["historical", "added", "removed"]
+                    )
+                ]
+                tickers = sorted(relevant["ticker"].dropna().astype(str).str.upper().unique())
+            else:
+                tickers = list(dict.fromkeys(
+                    ticker.strip().upper()
+                    for ticker in tickers_text.split(",") if ticker.strip()
+                ))
+            if len(tickers) < 8:
+                raise ValueError(
+                    "Sharadar returned fewer than eight securities for this universe. "
+                    "Check the API key and its data coverage."
+                )
+            prices, market_prices = fetch_sharadar_monthly_price_panels(
+                tickers, start, end, api_key=sharadar_api_key,
+                ticker_master=ticker_master,
+            )
+            corporate_actions = fetch_sharadar_corporate_actions(
+                start, end, api_key=sharadar_api_key, tickers=tickers,
+                ticker_master=ticker_master,
+            )
+            filings = fetch_sharadar_filings(
+                tickers, api_key=sharadar_api_key, dimension="ARQ", start=start, end=end,
+                ticker_master=ticker_master,
+            )
+            if use_sp500_universe:
+                universe_mask = sp500_membership_mask(
+                    prices.index, prices.columns, membership_events
+                )
+            # Restrict eligibility to securities with a contemporaneous price.
+            # Delisted securities remain in earlier rows and leave after their
+            # last-trade month; no future survivor list is imposed retrospectively.
+            price_availability = prices.notna()
+            universe_mask = (
+                price_availability if universe_mask is None
+                else universe_mask & price_availability
+            )
+            universe_mask = apply_terminal_event_mask(
+                universe_mask, corporate_actions
+            )
+        else:
+            tickers = list(dict.fromkeys(
+                ticker.strip().upper()
+                for ticker in tickers_text.split(",") if ticker.strip()
+            ))
+            if len(tickers) < 8:
+                raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
+            prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
+            filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
+    returns = prices.pct_change(fill_method=None)
+    if data_source == "Sharadar (point-in-time)":
+        returns = apply_last_trade_liquidation(returns, corporate_actions)
+        acquisition_terms = corporate_actions.loc[
+            corporate_actions["action"].astype(str).str.lower().isin(
+                ["acquisitioncash", "acquisitionstock"]
+            )
+        ]
+        if not acquisition_terms.empty:
+            daily_tickers = set(
+                acquisition_terms["ticker"].dropna().astype(str).str.upper()
+            )
+            stock_terms = acquisition_terms.loc[
+                acquisition_terms["action"].astype(str).str.lower().eq("acquisitionstock")
+            ]
+            daily_tickers.update(
+                stock_terms["contraticker"].dropna().astype(str).str.upper()
+            )
+            daily_closes = fetch_sharadar_daily_unadjusted_closes(
+                sorted(daily_tickers), start, end, api_key=sharadar_api_key,
+                ticker_master=ticker_master,
+            )
+            returns = apply_acquisition_consideration(
+                returns, acquisition_terms, daily_closes
+            )
     signal = momentum_signal(prices, lookback=lookback, skip=skip)
     realised = forward_returns(prices)
-    weights = top_quantile_weights(signal, quantile=quantile)
+    if universe_mask is not None:
+        signal = signal.where(universe_mask)
+        realised = realised.where(universe_mask)
+    weights = top_quantile_weights(
+        signal, quantile=quantile, eligible=universe_mask
+    )
     strategy = backtest(returns, weights, cost_bps=cost_bps)
-    benchmark_weights = equal_weight_benchmark(returns)
+    benchmark_weights = equal_weight_benchmark(returns, eligible=universe_mask)
     benchmark = backtest(returns, benchmark_weights, cost_bps=cost_bps)
     strategy_active = (
         (weights.shift(1).fillna(0.0).sum(axis=1) > 0)
@@ -82,11 +216,15 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     # Multi-factor extension: all characteristics are lagged and standardised
     # cross-sectionally; ridge is refit using only strictly prior formation dates.
     raw_characteristics = build_characteristics(prices)
-    filings = generate_synthetic_filings(prices, seed=int(seed))
     fundamental_characteristics = build_pit_fundamental_characteristics(
-        prices, filings
+        prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
+    if universe_mask is not None:
+        raw_characteristics = {
+            name: frame.where(universe_mask)
+            for name, frame in raw_characteristics.items()
+        }
     standardized = standardize_characteristics(raw_characteristics)
     composites = composite_factor_scores(standardized)
     model_predictions, model_coefficients = walk_forward_model_comparison(
@@ -109,7 +247,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     )
     model_backtests = {}
     for model_name, model_score in model_predictions.items():
-        model_weights = top_quantile_weights(model_score, quantile=quantile)
+        model_weights = top_quantile_weights(
+            model_score, quantile=quantile, eligible=universe_mask
+        )
         model_bt = backtest(returns, model_weights, cost_bps=cost_bps)
         model_active = (
             (model_weights.shift(1).fillna(0.0).sum(axis=1) > 0)
@@ -157,7 +297,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed):
     model_ic, model_quantiles, model_backtest, filings,
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
-) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed))
+) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe)
 
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
@@ -177,7 +317,7 @@ c3.metric("Max drawdown", f"{metrics['Maximum Drawdown']:.1%}")
 c4.metric("Avg. monthly turnover", f"{strategy.loc[strategy['net_return'].notna(), 'turnover'].mean():.1%}")
 c5.metric("Benchmark CAGR", f"{benchmark_metrics['CAGR']:.1%}")
 st.caption(
-    f"{n_assets} synthetic assets · {len(combined)} monthly observations · "
+    f"{len(prices.columns)} assets · {len(combined)} monthly observations · "
     f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
 )
 
@@ -357,8 +497,9 @@ with tab_multi:
 
     st.subheader("Point-in-time fundamentals audit")
     initial_filings = filings.loc[filings["revision"] == 0].copy()
+    publication_column = "filing_date" if "filing_date" in initial_filings else "available_date"
     initial_filings["reporting_lag_days"] = (
-        initial_filings["available_date"] - initial_filings["fiscal_period_end"]
+        initial_filings[publication_column] - initial_filings["fiscal_period_end"]
     ).dt.days
     revision_rate = float((filings["revision"] > 0).mean())
     f1, f2, f3 = st.columns(3)
@@ -377,8 +518,12 @@ with tab_multi:
     st.plotly_chart(fig, use_container_width=True)
     st.caption(
         "At each formation date, each fiscal-period observation is selected from "
-        "the latest vintage published on or before that date. Later revisions "
-        "cannot alter earlier historical signals."
+        "the latest vintage published on or before that date. SEC Company Facts "
+        "retains filing dates/accessions, but is not a complete restatement archive."
+        if data_source != "Synthetic" else
+        "At each formation date, each fiscal-period observation is selected from "
+        "the latest vintage published on or before that date. Later synthetic "
+        "revisions cannot alter earlier historical signals."
     )
     st.download_button(
         "Download multi-factor research outputs",
@@ -467,8 +612,24 @@ with tab_data:
     )
 
 st.divider()
-st.caption(
-    "Research note: the universe is synthetic with heterogeneous drift and volatility. "
-    "Synthetic performance does not establish a tradable anomaly. A chronological "
-    "holdout is not a substitute for walk-forward validation."
-)
+if data_source == "Sharadar (point-in-time)" and use_sp500_universe:
+    st.caption(
+        "Research note: the S&P 500 universe is reconstructed at each formation date. "
+        "Acquisition cash/stock terms are included where supplied; other terminal "
+        "events exit at the last observed monthly close. Sharadar's final market-cap "
+        "field is not a per-share delisting recovery. Verify security lineage and "
+        "corporate-action handling before interpreting results as executable performance."
+    )
+elif data_source == "Sharadar (point-in-time)":
+    st.caption(
+        "Research note: the manually selected Sharadar universe is not survivorship-free. "
+        "Use historical S&P 500 membership for point-in-time index eligibility. "
+        "Acquisition terms are applied where available; otherwise terminal positions "
+        "use an explicit last-trade liquidation convention."
+    )
+else:
+    st.caption(
+        "Research note: synthetic and SEC/yfinance modes are exploratory research inputs. "
+        "They do not provide a survivorship-bias-free historical universe or complete "
+        "delisting treatment. Synthetic performance does not establish a tradable anomaly."
+    )
