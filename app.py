@@ -71,7 +71,10 @@ with st.sidebar:
     )
     sec_user_agent = st.text_input("SEC User-Agent (include contact email)", os.getenv("SEC_USER_AGENT", ""), disabled=data_source != "SEC EDGAR + market prices", help="Example: QRResearch your.name@example.com")
     n_assets = st.slider("Universe size", 10, 100, 30, 5)
-    years = st.slider("History (years)", 5, 20, 10)
+    years = st.slider(
+        "History (years)", 5, 20,
+        5 if data_source == "Sharadar (point-in-time)" else 10,
+    )
     lookback = st.slider("Momentum lookback (months)", 3, 18, 12)
     skip = st.slider("Skip recent months", 0, 3, 1)
     quantile = st.slider("Long portfolio fraction", 0.05, 0.50, 0.20, 0.05)
