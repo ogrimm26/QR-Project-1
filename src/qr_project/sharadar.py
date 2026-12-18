@@ -106,6 +106,8 @@ def fetch_sharadar_filings(
     *,
     api_key: str | None = None,
     dimension: str = "ARQ",
+    start: str | None = None,
+    end: str | None = None,
 ) -> pd.DataFrame:
     """Fetch as-reported quarterly or annual filing vintages.
 
@@ -129,6 +131,8 @@ def fetch_sharadar_filings(
             "ticker": ",".join(symbols),
             "dimension": dimension,
             "fields": FUNDAMENTAL_FIELDS,
+            **({"from": start} if start else {}),
+            **({"to": end} if end else {}),
             "sort": "date.asc",
         },
     )
