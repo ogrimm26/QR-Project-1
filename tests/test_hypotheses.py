@@ -6,6 +6,7 @@ from qr_project.hypotheses import (
     SIGNAL_SPECS,
     build_hypothesis_features,
     evaluate_hypothesis_suite,
+    _hac_mean_irregular,
 )
 
 
@@ -173,3 +174,48 @@ def test_insufficient_history_is_not_mislabelled_as_a_negative_result():
     )
 
     assert set(summary["Status"]) == {"Insufficient evidence"}
+
+
+def test_hac_inference_preserves_missing_calendar_months():
+    dates = pd.date_range("2015-01-31", periods=60, freq="ME")
+    values = pd.Series(
+        np.sin(np.arange(60) / 5.0) + 0.2,
+        index=dates,
+    )
+    sparse = values.drop(index=dates[[4, 5, 18, 19, 20, 41]])
+
+    result = _hac_mean_irregular(sparse)
+
+    assert result["observations"] == len(sparse)
+    assert result["hac_lags"] >= 1
+    assert np.isfinite(result["t_stat"])
+    assert np.isfinite(result["p_value"])
+
+
+def test_high_volatility_regime_uses_only_past_market_returns():
+    dates = pd.date_range("2015-01-31", periods=60, freq="ME")
+    assets = [f"A{i}" for i in range(12)]
+    rng = np.random.default_rng(101)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.03, (60, 12)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    filings = _filings(assets, dates)
+    _, base_regime, _ = build_hypothesis_features(
+        prices, returns, standardized, filings
+    )
+
+    changed_returns = returns.copy()
+    changed_returns.loc[dates[35]:] = rng.normal(
+        0, 0.25, changed_returns.loc[dates[35]:].shape
+    )
+    _, changed_regime, _ = build_hypothesis_features(
+        prices, changed_returns, standardized, filings
+    )
+
+    pd.testing.assert_series_equal(
+        base_regime.loc[:dates[35]],
+        changed_regime.loc[:dates[35]],
+    )
