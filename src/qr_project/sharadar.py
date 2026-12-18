@@ -428,7 +428,7 @@ def sp500_membership_mask(
         history["action"].astype(str).str.lower().eq("historical"), "date"
     ].dropna()
     if snapshots.empty:
-        return mask
+        raise ValueError("No historical S&P 500 snapshots were returned.")
     first_snapshot = snapshots.min()
     for date in dates:
         # A sample-key window may begin after the requested backtest start.
