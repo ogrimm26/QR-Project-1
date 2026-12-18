@@ -376,8 +376,9 @@ with tab_multi:
 
     st.subheader("Point-in-time fundamentals audit")
     initial_filings = filings.loc[filings["revision"] == 0].copy()
+    publication_column = "filing_date" if "filing_date" in initial_filings else "available_date"
     initial_filings["reporting_lag_days"] = (
-        initial_filings["available_date"] - initial_filings["fiscal_period_end"]
+        initial_filings[publication_column] - initial_filings["fiscal_period_end"]
     ).dt.days
     revision_rate = float((filings["revision"] > 0).mean())
     f1, f2, f3 = st.columns(3)
