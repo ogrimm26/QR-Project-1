@@ -220,3 +220,57 @@ def test_sharadar_filings_keep_rows_with_missing_sector_specific_fields(monkeypa
     assert pd.isna(result.loc[0, "gross_profit"])
     assert pd.isna(result.loc[0, "operating_income"])
     assert pd.isna(result.loc[0, "total_debt"])
+
+def test_acquisition_cash_and_stock_consideration_are_included_in_terminal_return():
+    event_date = pd.Timestamp("2020-06-15")
+    month_end = pd.Timestamp("2020-06-30")
+    returns = pd.DataFrame(
+        {"OLD": [-0.2]},
+        index=pd.DatetimeIndex([month_end]),
+    )
+    actions = pd.DataFrame([
+        {"date": event_date, "ticker": "OLD", "action": "acquisitioncash",
+         "value": 3.0, "contraticker": "NEW"},
+        {"date": event_date, "ticker": "OLD", "action": "acquisitionstock",
+         "value": 0.5, "contraticker": "NEW"},
+    ])
+    daily_closes = pd.DataFrame(
+        {"OLD": [10.0], "NEW": [20.0]},
+        index=pd.DatetimeIndex([event_date]),
+    )
+
+    result = sharadar.apply_acquisition_consideration(
+        returns, actions, daily_closes
+    )
+
+    # (1 - 20%) * ((3 + 0.5 * 20) / 10) - 1 = 4%
+    assert result.loc[month_end, "OLD"] == pytest.approx(0.04)
+    assert returns.loc[month_end, "OLD"] == pytest.approx(-0.2)
+
+
+def test_acquisition_stock_requires_acquirer_close_on_last_trade_date():
+    event_date = pd.Timestamp("2020-06-15")
+    month_end = pd.Timestamp("2020-06-30")
+    returns = pd.DataFrame({"OLD": [-0.2]}, index=[month_end])
+    actions = pd.DataFrame([
+        {"date": event_date, "ticker": "OLD", "action": "acquisitionstock",
+         "value": 0.5, "contraticker": "NEW"},
+    ])
+    daily_closes = pd.DataFrame(
+        {"OLD": [10.0]}, index=pd.DatetimeIndex([event_date])
+    )
+
+    with pytest.raises(ValueError, match="missing acquisition-stock ratio or acquirer price"):
+        sharadar.apply_acquisition_consideration(returns, actions, daily_closes)
+
+
+def test_acquisition_events_exclude_security_from_subsequent_formations():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    eligible = pd.DataFrame({"OLD": [True, True, True]}, index=dates)
+    actions = pd.DataFrame([
+        {"date": "2020-02-14", "ticker": "OLD", "action": "acquisitionby"}
+    ])
+
+    result = sharadar.apply_terminal_event_mask(eligible, actions)
+
+    assert result["OLD"].tolist() == [True, False, False]
