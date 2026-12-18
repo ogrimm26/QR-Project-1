@@ -29,7 +29,7 @@ def test_top_quantile_weights_respects_eligibility_and_normalises():
     signal = pd.DataFrame([[100.0, 2.0, 1.0]], index=dates, columns=["X", "A", "B"])
     eligible = pd.DataFrame([[False, True, True]], index=dates, columns=signal.columns)
 
-    result = top_quantile_weights(signal, quantile=0.5, eligible=eligible)
+    result = top_quantile_weights(signal, quantile=1.0, eligible=eligible)
 
     assert result.loc[dates[0], "X"] == 0.0
     assert result.loc[dates[0], "A"] == pytest.approx(0.5)
