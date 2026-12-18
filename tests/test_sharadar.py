@@ -2,6 +2,7 @@ import pandas as pd
 import pytest
 
 from qr_project import sharadar
+from qr_project.backtest import equal_weight_benchmark, top_quantile_weights
 
 
 def test_sharadar_filings_map_as_reported_vintages(monkeypatch):
@@ -63,7 +64,7 @@ def test_sp500_membership_replays_effective_additions_and_removals():
         {"date": "2020-06-30", "ticker": "CCC", "action": "historical"},
     ])
 
-    assert sharadar.sp500_members_as_of(events, "2020-06-01") == {"BBB", "CCC"}
+    assert sharadar.sp500_members_as_of(events, "2020-06-01") == {"AAA", "BBB", "CCC"}
     assert sharadar.sp500_members_as_of(events, "2020-06-20") == {"BBB", "CCC"}
     assert sharadar.sp500_members_as_of(events, "2020-06-30") == {"BBB", "CCC"}
 
@@ -96,3 +97,40 @@ def test_corporate_actions_normalise_delisting_records(monkeypatch):
     assert result.loc[0, "date"] == pd.Timestamp("2020-06-15")
     assert result.loc[0, "action"] == "delisted"
     assert result.loc[0, "ticker"] == "OLD"
+
+def test_sp500_membership_mask_is_point_in_time():
+    events = pd.DataFrame([
+        {"date": "2020-03-31", "ticker": "AAA", "action": "historical"},
+        {"date": "2020-03-31", "ticker": "BBB", "action": "historical"},
+        {"date": "2020-05-01", "ticker": "CCC", "action": "added"},
+        {"date": "2020-06-15", "ticker": "AAA", "action": "removed"},
+    ])
+    dates = pd.to_datetime(["2020-04-30", "2020-05-31", "2020-06-30"])
+    mask = sharadar.sp500_membership_mask(dates, ["AAA", "BBB", "CCC"], events)
+
+    assert mask.loc[dates[0]].to_dict() == {"AAA": True, "BBB": True, "CCC": False}
+    assert mask.loc[dates[1]].to_dict() == {"AAA": True, "BBB": True, "CCC": True}
+    assert mask.loc[dates[2]].to_dict() == {"AAA": False, "BBB": True, "CCC": True}
+
+
+def test_top_quantile_weights_excludes_non_members_at_formation():
+    dates = pd.to_datetime(["2020-01-31"])
+    signal = pd.DataFrame([[100.0, 2.0, 1.0]], index=dates, columns=["OUT", "A", "B"])
+    eligible = pd.DataFrame([[False, True, True]], index=dates, columns=signal.columns)
+
+    weights = top_quantile_weights(signal, quantile=0.5, eligible=eligible)
+
+    assert weights.loc[dates[0], "OUT"] == 0.0
+    assert weights.loc[dates[0], "A"] == pytest.approx(0.5)
+    assert weights.loc[dates[0], "B"] == pytest.approx(0.5)
+
+
+def test_equal_weight_benchmark_respects_historical_universe():
+    dates = pd.to_datetime(["2020-01-31"])
+    returns = pd.DataFrame([[0.1, 0.2]], index=dates, columns=["MEMBER", "NONMEMBER"])
+    eligible = pd.DataFrame([[True, False]], index=dates, columns=returns.columns)
+
+    weights = equal_weight_benchmark(returns, eligible=eligible)
+
+    assert weights.loc[dates[0], "MEMBER"] == pytest.approx(1.0)
+    assert weights.loc[dates[0], "NONMEMBER"] == 0.0
