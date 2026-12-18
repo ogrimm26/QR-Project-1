@@ -74,7 +74,7 @@ with st.sidebar:
     tickers_text = st.text_input(
         "US tickers (comma-separated)",
         "AAPL, MSFT, AMZN, JPM, JNJ, KO, PG, V, NVDA, WMT",
-        disabled=(data_source == "Synthetic" or use_sp500_universe),
+        disabled=(data_source == "Synthetic" or use_sp500_universe or use_common_stock_sample),
     )
     sharadar_api_key = st.text_input(
         "Sharadar API key", os.getenv("SHARADAR_API_KEY", "test-api-key"),
