@@ -192,33 +192,42 @@ def fetch_sec_filings(
     return pd.concat(frames, ignore_index=True)
 
 
-def fetch_adjusted_monthly_prices(
+def fetch_monthly_price_panels(
     tickers: list[str], start: str, end: str
-) -> pd.DataFrame:
-    """Fetch adjusted daily prices with yfinance and convert them to month-end."""
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return dividend-adjusted return prices and unadjusted market-cap prices."""
     try:
         import yfinance as yf
     except ImportError as exc:
-        raise RuntimeError("Install the optional real-data dependencies with pip install -e '.[real-data]'.") from exc
+        raise RuntimeError("Install the project dependencies with pip install -e .") from exc
 
     symbols = [ticker.strip().upper() for ticker in tickers if ticker.strip()]
     if not symbols:
         raise ValueError("Enter at least one ticker symbol.")
     downloaded = yf.download(
-        symbols, start=start, end=end, auto_adjust=True, progress=False,
+        symbols, start=start, end=end, auto_adjust=False, progress=False,
         group_by="column", threads=False,
     )
     if downloaded.empty:
         raise ValueError("No market prices returned. Check the tickers and date range.")
     if isinstance(downloaded.columns, pd.MultiIndex):
+        adjusted = downloaded["Adj Close"]
         close = downloaded["Close"]
-        if isinstance(close, pd.Series):
+        if isinstance(adjusted, pd.Series):
+            adjusted = adjusted.to_frame(name=symbols[0])
             close = close.to_frame(name=symbols[0])
     else:
+        adjusted = downloaded[["Adj Close"]].rename(columns={"Adj Close": symbols[0]})
         close = downloaded[["Close"]].rename(columns={"Close": symbols[0]})
-    close = close.dropna(how="all").sort_index()
-    monthly = close.resample("ME").last().dropna(how="all")
-    missing = sorted(set(symbols).difference(monthly.columns))
+
+    def month_end(frame):
+        return frame.dropna(how="all").sort_index().resample("ME").last().dropna(how="all")
+
+    adjusted_monthly = month_end(adjusted)
+    close_monthly = month_end(close)
+    missing = sorted(set(symbols).difference(adjusted_monthly.columns))
     if missing:
-        raise ValueError(f"Missing market-price history for: {', '.join(missing)}")
-    return monthly[symbols].dropna(how="any")
+        raise ValueError(f"Missing adjusted price history for: {', '.join(missing)}")
+    adjusted_monthly = adjusted_monthly[symbols].dropna(how="any")
+    close_monthly = close_monthly.reindex(adjusted_monthly.index)[symbols]
+    return adjusted_monthly, close_monthly
