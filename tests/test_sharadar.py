@@ -179,3 +179,18 @@ def test_price_panels_preserve_missing_history_for_ipo_and_delisted_names(monkey
     assert adjusted["ABC"].notna().all()
     assert adjusted["XYZ"].isna().all()
     assert unadjusted["XYZ"].isna().all()
+
+def test_membership_mask_leaves_dates_before_first_snapshot_ineligible():
+    events = pd.DataFrame([
+        {"date": "2022-03-31", "ticker": "AAA", "action": "historical"},
+        {"date": "2022-04-15", "ticker": "BBB", "action": "added"},
+    ])
+    dates = pd.to_datetime(["2022-02-28", "2022-03-31", "2022-04-30"])
+
+    mask = sharadar.sp500_membership_mask(dates, ["AAA", "BBB"], events)
+
+    assert not mask.loc[dates[0]].any()
+    assert mask.loc[dates[1], "AAA"]
+    assert not mask.loc[dates[1], "BBB"]
+    assert mask.loc[dates[2], "AAA"]
+    assert mask.loc[dates[2], "BBB"]
