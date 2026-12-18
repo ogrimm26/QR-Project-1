@@ -82,9 +82,10 @@ def estimate_lead_lag_network(
     assets within each month before pairwise correlations are estimated.
 
     The returned weight matrix is oriented source x target. For each target,
-    only its strongest positive incoming correlations above min_correlation
-    are retained and normalised to sum to one. The companion Series is the
-    unnormalised sum of retained incoming correlations (in-strength).
+    only positive incoming correlations above min_correlation that survive a
+    per-target Benjamini-Hochberg false-discovery-rate screen are considered.
+    The strongest n_neighbors are retained and normalised to sum to one. The
+    companion Series is the unnormalised sum of retained correlations.
 
     This is a predictive association network, not a structural causal model.
     """
