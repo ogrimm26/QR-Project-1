@@ -1,0 +1,334 @@
+"""Sharadar data adapter for survivorship-aware US equity research.
+
+The adapter keeps provider-specific fields at the boundary and returns the
+project's provider-neutral filing schema. API keys are read from the caller or
+SHARADAR_API_KEY; the public test key is deliberately not assumed.
+"""
+from __future__ import annotations
+
+import os
+from io import StringIO
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+import pandas as pd
+
+API_BASE = "https://api.sharadar.com/v1.0/data"
+SAMPLE_API_KEY = "test-api-key"
+PAGE_SIZE = 10_000
+
+FUNDAMENTAL_FIELDS = (
+    "ticker,date,reportperiod,dimension,equity,assets,revenue,gp,opinc,"
+    "debtc,debtnc,sharesbas"
+)
+PRICE_FIELDS = "ticker,date,closeadj,closeunadj"
+TICKER_FIELDS = (
+    "table,permaticker,ticker,name,exchange,isdelisted,category,"
+    "firstpricedate,lastpricedate,firstquarter,lastquarter"
+)
+
+
+def _api_key(api_key: str | None) -> str:
+    key = (api_key or os.getenv("SHARADAR_API_KEY") or "").strip()
+    if not key:
+        raise ValueError(
+            "Set SHARADAR_API_KEY or pass api_key. The public test key is "
+            "available for a limited sample only."
+        )
+    return key
+
+
+def _fetch_table(
+    table: str,
+    *,
+    api_key: str | None,
+    params: dict | None = None,
+    timeout: int = 60,
+    page_size: int = PAGE_SIZE,
+) -> pd.DataFrame:
+    """Fetch a complete filtered table, following Sharadar's limit/skip paging."""
+    key = _api_key(api_key)
+    query = dict(params or {})
+    query.update({"api_key": key, "format": "csv", "limit": page_size})
+    frames = []
+    skip = 0
+    while True:
+        query["skip"] = skip
+        url = f"{API_BASE}/{table}?{urlencode(query)}"
+        request = Request(url, headers={"User-Agent": "QR-Project-1 research client"})
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                payload = response.read().decode("utf-8-sig")
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(
+                f"Sharadar {table} request failed (HTTP {exc.code}): {detail}"
+            ) from exc
+        except URLError as exc:
+            raise RuntimeError(f"Could not reach Sharadar: {exc.reason}") from exc
+
+        if not payload.strip():
+            break
+        frame = pd.read_csv(StringIO(payload))
+        if frame.empty:
+            break
+        frames.append(frame)
+        if len(frame) < page_size:
+            break
+        skip += len(frame)
+
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True).drop_duplicates().reset_index(drop=True)
+
+
+def fetch_ticker_master(
+    *, api_key: str | None = None, table: str = "stocks"
+) -> pd.DataFrame:
+    """Return Sharadar's securities master for active and delisted securities.
+
+    The tickers table is a current reference snapshot, not a historical
+    point-in-time security master. firstpricedate/lastpricedate describe data
+    coverage, not necessarily IPO/listing and delisting dates.
+    """
+    if table not in {"stocks", "fundamentals", "funds"}:
+        raise ValueError("table must be stocks, fundamentals, or funds")
+    return _fetch_table(
+        "tickers",
+        api_key=api_key,
+        params={"table": table, "fields": TICKER_FIELDS, "sort": "ticker.asc"},
+    )
+
+
+def fetch_sharadar_filings(
+    tickers: list[str],
+    *,
+    api_key: str | None = None,
+    dimension: str = "ARQ",
+) -> pd.DataFrame:
+    """Fetch as-reported quarterly or annual filing vintages.
+
+    Sharadar's AR dimensions are indexed by filing date and exclude subsequent
+    restatements. A one-calendar-day conservative lag is applied because the
+    API exposes a filing date, not an intraday public-availability timestamp.
+    """
+    dimension = dimension.upper()
+    if dimension not in {"ARQ", "ARY", "ART"}:
+        raise ValueError("dimension must be one of ARQ, ARY, ART")
+    symbols = list(dict.fromkeys(
+        str(t).strip().upper() for t in tickers if str(t).strip()
+    ))
+    if not symbols:
+        raise ValueError("Enter at least one ticker symbol.")
+
+    raw = _fetch_table(
+        "fundamentals",
+        api_key=api_key,
+        params={
+            "ticker": ",".join(symbols),
+            "dimension": dimension,
+            "fields": FUNDAMENTAL_FIELDS,
+            "sort": "date.asc",
+        },
+    )
+    if raw.empty:
+        raise ValueError("Sharadar returned no fundamental observations.")
+
+    required = {
+        "ticker", "date", "reportperiod", "equity", "assets", "revenue",
+        "gp", "opinc", "debtc", "debtnc", "sharesbas",
+    }
+    missing = required.difference(raw.columns)
+    if missing:
+        raise ValueError(f"Sharadar fundamentals response missing: {sorted(missing)}")
+
+    frame = raw.rename(columns={
+        "ticker": "asset",
+        "reportperiod": "fiscal_period_end",
+        "equity": "book_equity",
+        "assets": "total_assets",
+        "gp": "gross_profit",
+        "opinc": "operating_income",
+        "sharesbas": "shares_outstanding",
+    }).copy()
+    frame["filing_date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame["fiscal_period_end"] = pd.to_datetime(
+        frame["fiscal_period_end"], errors="coerce"
+    )
+    frame["available_date"] = frame["filing_date"] + pd.Timedelta(days=1)
+    frame["total_debt"] = (
+        pd.to_numeric(frame["debtc"], errors="coerce").fillna(0.0)
+        + pd.to_numeric(frame["debtnc"], errors="coerce").fillna(0.0)
+    )
+    numeric = [
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    ]
+    for field in numeric:
+        frame[field] = pd.to_numeric(frame[field], errors="coerce")
+    frame = frame.dropna(subset=[
+        "asset", "filing_date", "fiscal_period_end", *numeric
+    ])
+    frame = frame.loc[frame["available_date"] >= frame["fiscal_period_end"]]
+    frame["asset"] = frame["asset"].astype(str).str.upper()
+    frame = frame.sort_values(
+        ["asset", "fiscal_period_end", "available_date"]
+    ).drop_duplicates(
+        ["asset", "fiscal_period_end", "available_date"], keep="last"
+    )
+    frame["revision"] = frame.groupby(["asset", "fiscal_period_end"]).cumcount()
+    if frame.empty:
+        raise ValueError(
+            "Sharadar returned no complete filing rows after schema/date validation."
+        )
+    return frame[[
+        "asset", "fiscal_period_end", "filing_date", "available_date",
+        "revision", "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    ]].reset_index(drop=True)
+
+
+def fetch_sharadar_monthly_price_panels(
+    tickers: list[str],
+    start: str,
+    end: str,
+    *,
+    api_key: str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return dividend-adjusted return prices and unadjusted market prices."""
+    symbols = list(dict.fromkeys(
+        str(t).strip().upper() for t in tickers if str(t).strip()
+    ))
+    if not symbols:
+        raise ValueError("Enter at least one ticker symbol.")
+    raw = _fetch_table(
+        "stocks",
+        api_key=api_key,
+        params={
+            "ticker": ",".join(symbols),
+            "from": start,
+            "to": end,
+            "fields": PRICE_FIELDS,
+            "sort": "date.asc",
+        },
+    )
+    if raw.empty:
+        raise ValueError("Sharadar returned no stock-price observations.")
+    required = {"ticker", "date", "closeadj", "closeunadj"}
+    missing = required.difference(raw.columns)
+    if missing:
+        raise ValueError(f"Sharadar prices response missing: {sorted(missing)}")
+    raw["date"] = pd.to_datetime(raw["date"], errors="coerce")
+    raw["closeadj"] = pd.to_numeric(raw["closeadj"], errors="coerce")
+    raw["closeunadj"] = pd.to_numeric(raw["closeunadj"], errors="coerce")
+    raw = raw.dropna(subset=["date", "ticker"])
+    raw["ticker"] = raw["ticker"].astype(str).str.upper()
+    adjusted = raw.pivot_table(
+        index="date", columns="ticker", values="closeadj", aggfunc="last"
+    ).sort_index()
+    unadjusted = raw.pivot_table(
+        index="date", columns="ticker", values="closeunadj", aggfunc="last"
+    ).sort_index()
+
+    def month_end(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame.resample("ME").last().dropna(how="all")
+
+    adjusted_monthly = month_end(adjusted)
+    unadjusted_monthly = month_end(unadjusted)
+    missing_symbols = sorted(set(symbols).difference(adjusted_monthly.columns))
+    if missing_symbols:
+        raise ValueError(
+            f"Missing adjusted price history for: {', '.join(missing_symbols)}"
+        )
+    adjusted_monthly = adjusted_monthly.reindex(columns=symbols).dropna(how="any")
+    unadjusted_monthly = unadjusted_monthly.reindex(
+        index=adjusted_monthly.index, columns=symbols
+    )
+    return adjusted_monthly, unadjusted_monthly
+
+
+def fetch_sp500_membership_events(
+    start: str,
+    end: str,
+    *,
+    api_key: str | None = None,
+) -> pd.DataFrame:
+    """Fetch S&P 500 membership events and quarterly historical snapshots."""
+    start_date = pd.Timestamp(start).normalize()
+    end_date = pd.Timestamp(end).normalize()
+    if start_date > end_date:
+        raise ValueError("start must not be after end")
+    # Include the prior quarter-end snapshot needed to anchor event replay.
+    anchor_start = start_date - pd.Timedelta(days=100)
+    return _fetch_table(
+        "sp500",
+        api_key=api_key,
+        params={
+            "from": anchor_start.date().isoformat(),
+            "to": end_date.date().isoformat(),
+            "fields": "date,ticker,action,contraticker",
+            "sort": "date.asc",
+        },
+    )
+
+
+def sp500_members_as_of(
+    events: pd.DataFrame, as_of: str | pd.Timestamp
+) -> set[str]:
+    """Reconstruct index membership at a date from snapshots plus effective events.
+
+    Sharadar marks added/removed dates as effective membership dates. Quarterly
+    historical rows are full snapshots and provide a stable replay anchor.
+    """
+    required = {"date", "ticker", "action"}
+    missing = required.difference(events.columns)
+    if missing:
+        raise ValueError(f"membership events missing columns: {sorted(missing)}")
+    frame = events.copy()
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame["action"] = frame["action"].astype(str).str.lower()
+    frame["ticker"] = frame["ticker"].astype(str).str.upper()
+    target = pd.Timestamp(as_of).normalize()
+    snapshots = frame.loc[
+        (frame["action"] == "historical") & (frame["date"] <= target)
+    ]
+    if snapshots.empty:
+        raise ValueError(
+            "No historical S&P 500 snapshot at or before the requested date."
+        )
+    anchor_date = snapshots["date"].max()
+    members = set(snapshots.loc[
+        snapshots["date"] == anchor_date, "ticker"
+    ])
+    changes = frame.loc[
+        (frame["date"] > anchor_date)
+        & (frame["date"] <= target)
+        & frame["action"].isin(["added", "removed"])
+    ].sort_values(["date", "action", "ticker"])
+    for row in changes.itertuples(index=False):
+        if row.action == "added":
+            members.add(row.ticker)
+        elif row.action == "removed":
+            members.discard(row.ticker)
+    return members
+
+
+def fetch_sp500_universe_history(
+    formation_dates: pd.DatetimeIndex | list,
+    *,
+    api_key: str | None = None,
+) -> dict[pd.Timestamp, set[str]]:
+    """Return S&P 500 constituent sets keyed by each formation date."""
+    dates = pd.DatetimeIndex(pd.to_datetime(formation_dates)).normalize().unique()
+    if dates.empty:
+        return {}
+    events = fetch_sp500_membership_events(
+        dates.min().date().isoformat(),
+        dates.max().date().isoformat(),
+        api_key=api_key,
+    )
+    return {
+        date: sp500_members_as_of(events, date)
+        for date in dates
+    }
