@@ -540,10 +540,24 @@ def fetch_sharadar_corporate_actions(
     if ticker_master is not None:
         mapping = _ticker_identity_map(ticker_master)
         actions["asset_id"] = actions["ticker"].map(mapping)
+        missing_targets = actions.loc[actions["asset_id"].isna(), "ticker"].dropna().unique()
+        if len(missing_targets):
+            raise ValueError(
+                f"Corporate-action tickers missing from Sharadar securities master: {missing_targets[:10].tolist()}"
+            )
         actions["contra_asset_id"] = (
             actions["contraticker"].astype(str).str.upper().map(mapping)
             if "contraticker" in actions else pd.NA
         )
+        stock_terms = actions.loc[actions["action"].eq("acquisitionstock")]
+        missing_acquirers = stock_terms.loc[
+            stock_terms["contraticker"].notna() & stock_terms["contra_asset_id"].isna(),
+            "contraticker",
+        ].dropna().unique()
+        if len(missing_acquirers):
+            raise ValueError(
+                f"Acquirer tickers missing from Sharadar securities master: {missing_acquirers[:10].tolist()}"
+            )
     return actions.sort_values(["date", "ticker", "action"]).reset_index(drop=True)
 
 
@@ -643,8 +657,12 @@ def fetch_sp500_membership_events(
     if ticker_master is not None:
         mapping = _ticker_identity_map(ticker_master)
         events["asset_id"] = events["ticker"].astype(str).str.upper().map(mapping)
-        events = events.loc[events["asset_id"].notna()].copy()
-        if events.empty or not events["action"].astype(str).str.lower().eq("historical").any():
+        unmapped = events.loc[events["asset_id"].isna(), "ticker"].dropna().unique()
+        if len(unmapped):
+            raise ValueError(
+                f"S&P 500 membership tickers missing from Sharadar securities master: {unmapped[:10].tolist()}"
+            )
+        if not events["action"].astype(str).str.lower().eq("historical").any():
             raise ValueError("S&P 500 history could not be mapped to Sharadar permatickers.")
     return events
 
