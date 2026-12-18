@@ -99,3 +99,18 @@ def test_filing_schema_rejects_duplicate_vintage_timestamps():
     row = _filing("2019-12-31", "2020-02-15", 40.0)
     with pytest.raises(ValueError, match="duplicate filing vintage"):
         build_pit_fundamental_characteristics(prices, pd.DataFrame([row, row]))
+
+def test_fundamental_builder_allows_universe_members_without_fundamental_rows():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    prices = pd.DataFrame(
+        {"A": [10.0, 11.0, 12.0], "B": [20.0, 21.0, 22.0]},
+        index=dates,
+    )
+    filings = pd.DataFrame([
+        _filing("2019-12-31", "2020-02-15", 40.0),
+    ])
+
+    signals = build_pit_fundamental_characteristics(prices, filings)
+
+    assert signals["book_to_market"]["A"].notna().any()
+    assert signals["book_to_market"]["B"].isna().all()
