@@ -66,6 +66,14 @@ The Sharadar adapter lives in `src/qr_project/sharadar.py`. It keeps provider-sp
 
 Sidebar controls allow changes to universe size, history, momentum lookback, skip period, portfolio breadth, transaction costs, and random seed.
 
+## Hypothesis lab
+
+The dashboard includes a predeclared suite of **15 empirical hypotheses** spanning momentum, reversal, low volatility, value, profitability, investment, return-network diffusion, network centrality, accounting trends, filing freshness/timeliness, filing-vintage revisions, price/fundamental confirmation, and volatility-state dependence.
+
+The suite reports monthly rank ICs, Newey–West HAC statistics, raw p-values, Benjamini–Hochberg adjusted q-values, observation counts, and an evidence classification. The family-wise screening threshold is an FDR q-value of 10%, with at least 24 usable months required for a "Supported" or "Not supported" classification. A factor-crowding diagnostic is also displayed.
+
+See [docs/HYPOTHESIS_CATALOG.md](docs/HYPOTHESIS_CATALOG.md) for operational definitions, nulls/competing explanations, recent research references, and limitations. Synthetic mode validates the research code but cannot establish real-world asset-pricing effects. Filing revision surprise is computed from successive vintages of the same fiscal-period ROA; it is not a consensus earnings surprise.
+
 ## Research programme
 
 The project now includes a dedicated research programme covering information diffusion through stock networks, accounting revision dynamics, regime-conditioned factor premia, factor redundancy, and portfolio implementability. It records explicit hypotheses, nulls, competing explanations, and falsification tests rather than treating positive backtest results as proof of an anomaly.
@@ -123,6 +131,8 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 - `src/qr_project/research.py` — IC, quantile portfolios, HAC inference, drawdowns
 - `src/qr_project/multifactor.py` — lagged price signals, Ridge/Elastic Net/Fama–MacBeth walk-forward forecasts, OOS R²
 - `src/qr_project/network.py` — directed lead–lag return networks, peer momentum, and network in-strength
+- `src/qr_project/hypotheses.py` — 15 predeclared empirical hypotheses, filing-vintage signals, HAC inference, and FDR adjustment
+- `docs/HYPOTHESIS_CATALOG.md` — operational hypothesis definitions and recent literature connections
 - `docs/RESEARCH_PROGRAM.md` — research hypotheses, literature connections, falsification tests, and implementation roadmap
 - `src/qr_project/fundamentals.py` — synthetic filings, publication lags, revision vintages, point-in-time accounting signals
 - `src/qr_project/sec_edgar.py` — SEC company-facts adapter, accession-aware filing vintages, adjusted market-price loader
