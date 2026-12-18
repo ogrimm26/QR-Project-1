@@ -60,8 +60,9 @@ The new module src/qr_project/network.py provides:
 - estimate_lead_lag_network: estimates a sparse, directed source-to-target graph from lagged return pairs, using pairwise-complete correlations after cross-sectional demeaning.
 - build_network_characteristics: builds peer momentum and network in-strength at each formation date.
 - Strict historical cutoffs: at formation row t, source returns end at t−2 and target returns end at t−1. This matches the existing one-month skip convention used by own-stock momentum.
-- No self-edges; positive incoming edges are thresholded, limited to the strongest neighbours, and normalised.
-- Missing observations are handled pairwise rather than forward-filled.
+- No self-edges; positive incoming edges are thresholded, screened with a per-target Benjamini–Hochberg false-discovery-rate procedure, limited to the strongest neighbours, and normalised.
+- Pairwise correlation tests account for missing observations without forward-filling.
+- Candidate edges are associations selected from many pairwise tests; FDR control reduces, but does not eliminate, selection bias. Degree-matched random-graph and out-of-sample ablations remain mandatory.
 
 The dashboard includes these features in the walk-forward model and displays their monthly rank IC. The graph is re-estimated through time rather than fit once on the full sample.
 
