@@ -27,6 +27,7 @@ from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
     fetch_sp500_membership_events, sp500_membership_mask,
     fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
+    apply_terminal_event_mask,
 )
 
 st.set_page_config(
@@ -144,6 +145,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             universe_mask = (
                 price_availability if universe_mask is None
                 else universe_mask & price_availability
+            )
+            universe_mask = apply_terminal_event_mask(
+                universe_mask, corporate_actions
             )
         else:
             tickers = list(dict.fromkeys(
