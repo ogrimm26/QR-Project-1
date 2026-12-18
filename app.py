@@ -259,11 +259,11 @@ with tab_multi:
     model_returns = model_backtest["net_return"].dropna()
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(
-        "Model mean rank IC",
+        "Ridge mean rank IC",
         f"{valid_model_ic.mean():.3f}" if not valid_model_ic.empty else "N/A",
     )
     m2.metric(
-        "Model IC HAC t-stat",
+        "Ridge IC HAC t-stat",
         f"{hac_mean_test(valid_model_ic)['t_stat']:.2f}"
         if len(valid_model_ic) >= 5 else "N/A",
     )
