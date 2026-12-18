@@ -45,10 +45,12 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
             "Out-of-sample": series.iloc[split:],
         }
         for sample_name, sample in samples.items():
-            stats = performance_summary(sample)
-            stats["Strategy"] = name
-            stats["Sample"] = sample_name
-            rows.append(stats)
+            stats = performance_summary(sample).to_dict()
+            rows.append({
+                **stats,
+                "Strategy": name,
+                "Sample": sample_name,
+            })
 
     summary = pd.DataFrame(rows).set_index(["Strategy", "Sample"])
     output = Path("outputs")
