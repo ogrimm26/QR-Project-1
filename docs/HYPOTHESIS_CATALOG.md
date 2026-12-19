@@ -110,3 +110,12 @@ This is a first implementability screen, not a complete execution simulation. Th
 **Deep dive:** [H03 methodology and falsification protocol](H03_LOW_VOLATILITY_DEEP_DIVE.md) · [Interactive dashboard](../pages/06_h03_low_volatility.py).
 
 The deep dive distinguishes total volatility, a rolling beta to an equal-weighted universe proxy, and a one-factor residual-volatility proxy. It reports beta/size/industry/profitability/leverage neutralisation where point-in-time panels are supplied, quintile returns, a low-beta benchmark, and a costed long-only sleeve. These are diagnostics; the predeclared suite remains the confirmatory family. Synthetic results are calibration only.
+
+
+## H04 — Value premium
+
+**Primary signal:** raw book equity divided by contemporaneous market equity, using the latest accounting vintage publicly available by formation date t. Non-positive book equity is excluded. The target is the return from t to t+1; use unadjusted market prices and point-in-time shares for the denominator.
+
+**Deep dive:** [H04 point-in-time value protocol](H04_VALUE_DEEP_DIVE.md) · [Interactive dashboard](../pages/07_h04_value.py).
+
+Diagnostics include size, industry, profitability, investment and leverage neutralisation; B/M quintiles; Q5−Q1 returns; and a costed dollar-neutral value portfolio. The raw B/M rank IC is the primary test. Synthetic calibration is not empirical evidence.
