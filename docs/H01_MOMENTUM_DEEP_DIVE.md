@@ -54,6 +54,10 @@ A positive rank IC alone cannot distinguish these mechanisms.
 
 Neutralisation requires correctly aligned, point-in-time size and industry panels. The engine deliberately does not manufacture those controls when they are unavailable.
 
+## Dashboard data contract
+
+The H01 page accepts CSV panels in wide format: first column is the monthly date, every remaining column is a stable security identifier, and each row is one consecutive month. The adjusted-price panel is required. Optional market-cap and industry panels must have exactly the same dates and columns. Market capitalisation and industry classifications must reflect what was knowable at each formation date. Do not forward-fill missing prices, use current constituents for historical periods, or replace unresolved terminal returns with zero. The engine rejects non-consecutive monthly histories because row shifts would otherwise cease to represent calendar months.
+
 ## Interpretation discipline
 
 - Rank IC is not a return, Sharpe ratio, or expected portfolio P&L.
