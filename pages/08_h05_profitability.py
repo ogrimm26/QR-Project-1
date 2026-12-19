@@ -29,7 +29,7 @@ def read_panel(upload):
 if price_file is None:
     daily=generate_daily_returns(n_assets=assets,n_days=252*years,seed=int(seed))
     prices=to_monthly_prices(daily)
-    filings=generate_synthetic_filings(prices,seed=int(seed),revision_probability=.2)
+    filings=generate_synthetic_filings(prices,seed=int(seed)+1,revision_probability=.2)
     market=prices
     st.warning("Synthetic calibration only. Firm margins are persistent by construction, but the generator does not link profitability to future stock returns.")
 else:
