@@ -17,7 +17,7 @@ The dashboard brings together:
 - **Diagnostics:** Pearson IC, Spearman rank IC, Newey–West/HAC inference, quantile portfolios, cross-sectional OOS R², coefficient paths and factor-crowding diagnostics.
 - **Implementation screens:** long-only and dollar-neutral long–short portfolios, turnover and proportional transaction-cost sensitivity.
 
-The 15-hypothesis suite is documented in the [hypothesis catalogue](docs/HYPOTHESIS_CATALOG.md). H01 and H02 have dedicated studies: [12–1 momentum](docs/H01_MOMENTUM_DEEP_DIVE.md) and [short-term reversal](docs/H02_SHORT_TERM_REVERSAL_DEEP_DIVE.md). The low-volatility and value studies are linked from the catalogue.
+The 15-hypothesis suite is documented in the [hypothesis catalogue](docs/HYPOTHESIS_CATALOG.md). H01 and H02 have dedicated studies: [12–1 momentum](docs/H01_MOMENTUM_DEEP_DIVE.md) and [short-term reversal](docs/H02_SHORT_TERM_REVERSAL_DEEP_DIVE.md). The low-volatility, value and profitability studies are linked from the catalogue.
 
 ## Run locally
 
