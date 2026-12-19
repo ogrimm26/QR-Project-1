@@ -87,6 +87,28 @@ def test_h02_controls_and_liquidity_buckets_are_point_in_time_panels():
     assert summary.loc["Rank Ic", "Role"] == "Primary"
 
 
+def test_h02_liquidity_buckets_do_not_use_same_month_volume():
+    prices = _prices(assets=60)
+    rng = np.random.default_rng(71)
+    volume = pd.DataFrame(
+        np.exp(rng.normal(12, 1.0, prices.shape)),
+        index=prices.index, columns=prices.columns,
+    )
+    _, base, _, _ = evaluate_h02_reversal(
+        prices, dollar_volume=volume, min_assets=8
+    )
+    changed = volume.copy()
+    cutoff = 45
+    changed.iloc[cutoff:] *= 100.0
+    _, altered, _, _ = evaluate_h02_reversal(
+        prices, dollar_volume=changed, min_assets=8
+    )
+    pd.testing.assert_frame_equal(
+        base[["low_liquidity_rank_ic", "high_liquidity_rank_ic"]].iloc[:cutoff + 1],
+        altered[["low_liquidity_rank_ic", "high_liquidity_rank_ic"]].iloc[:cutoff + 1],
+    )
+
+
 def test_h02_daily_split_separates_prior_month_from_final_five_sessions():
     rng = np.random.default_rng(17)
     dates = pd.bdate_range("2015-01-01", periods=252 * 4)
