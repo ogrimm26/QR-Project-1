@@ -24,14 +24,16 @@ from qr_project.multifactor import (
 )
 from qr_project.network import build_network_characteristics
 from qr_project.network_ablation import walk_forward_network_ablation
+from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
     generate_synthetic_filings,
 )
-from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
+from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings, fetch_daily_dollar_volume
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
+    fetch_sharadar_daily_dollar_volume,
     fetch_ticker_master, common_stock_universe, fetch_sp500_membership_events, sp500_membership_mask,
     fetch_sharadar_corporate_actions, apply_last_trade_liquidation,
     apply_terminal_event_mask, fetch_sharadar_daily_unadjusted_closes,
@@ -110,10 +112,18 @@ with st.sidebar:
 @st.cache_data(show_spinner=False)
 def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size):
     universe_mask = None
+    corporate_actions = pd.DataFrame(columns=["date", "ticker", "action", "value", "contraticker"])
     if data_source == "Synthetic":
         daily = generate_daily_returns(n_assets=n_assets, n_days=252 * years, seed=int(seed))
         prices = to_monthly_prices(daily)
         market_prices = prices
+        daily_prices = 100.0 * (1.0 + daily).cumprod()
+        volume_rng = np.random.default_rng(int(seed) + 10_007)
+        daily_volume = pd.DataFrame(
+            volume_rng.lognormal(mean=np.log(1_000_000.0), sigma=0.45, size=daily.shape),
+            index=daily.index, columns=daily.columns,
+        )
+        daily_dollar_volume = daily_prices * daily_volume
         filings = generate_synthetic_filings(prices, seed=int(seed))
     else:
         last_completed_month = (
@@ -156,6 +166,10 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
                 tickers, start, end, api_key=sharadar_api_key,
                 ticker_master=ticker_master,
             )
+            daily_dollar_volume = fetch_sharadar_daily_dollar_volume(
+                tickers, start, end, api_key=sharadar_api_key,
+                ticker_master=ticker_master,
+            )
             covered_assets = int(prices.notna().any(axis=0).sum())
             if covered_assets < 8:
                 raise ValueError(
@@ -194,8 +208,14 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             if len(tickers) < 8:
                 raise ValueError("Use at least eight distinct tickers for a useful cross-sectional model.")
             prices, market_prices = fetch_monthly_price_panels(tickers, start, end)
+            daily_dollar_volume = fetch_daily_dollar_volume(tickers, start, end)
             filings = fetch_sec_filings(tickers, user_agent=sec_user_agent)
     returns = prices.pct_change(fill_method=None)
+    raw_returns = returns.copy()
+    adv = build_monthly_adv(
+        daily_dollar_volume, prices.index, prices.columns,
+        window=63, min_observations=20,
+    )
     if data_source == "Sharadar (point-in-time)":
         returns = apply_last_trade_liquidation(returns, corporate_actions)
         acquisition_terms = corporate_actions.loc[
@@ -285,6 +305,15 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         prices, hypothesis_returns, realised, standardized, filings,
         min_months=24, fdr_q=0.10,
     )
+    market_friction_summary, market_friction_panel, market_friction_diagnostics = (
+        run_market_friction_hypotheses(
+            hypothesis_signals, raw_returns, returns, returns.shift(-1), adv,
+            corporate_actions, eligible=universe_mask,
+            min_months=24, fdr_q=0.10,
+            capital=10_000_000.0, participation_rate=0.05,
+            trading_days=21, cost_bps=cost_bps, quantile=quantile,
+        )
+    )
     hypothesis_portfolios = {}
     for code, label, signal_key, expected_sign, _ in SIGNAL_SPECS:
         oriented_signal = hypothesis_signals[signal_key] * expected_sign
@@ -366,7 +395,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         fundamental_characteristics, model_predictions, model_coefficients,
         model_ics, model_backtests, model_oos_r2,
         hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
-        hypothesis_portfolios,
+        hypothesis_portfolios, market_friction_summary,
+        market_friction_panel, market_friction_diagnostics,
     )
 
 (
@@ -376,7 +406,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     fundamental_characteristics, model_predictions, model_coefficients,
     model_ics, model_backtests, model_oos_r2,
     hypothesis_summary, hypothesis_ic, hypothesis_regimes, hypothesis_signals,
-    hypothesis_portfolios,
+    hypothesis_portfolios, market_friction_summary,
+    market_friction_panel, market_friction_diagnostics,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
@@ -778,8 +809,9 @@ with tab_hypothesis:
             "Its hypothesis results are not empirical evidence about equity markets."
         )
     st.caption(
-        "Fifteen hypotheses spanning classic factor effects, accounting information, "
-        "network diffusion, and conditional market states. Mean rank-IC tests use "
+        "The 15 core hypotheses cover factor effects, accounting information, "
+        "network diffusion, and conditional market states. H16–H18 extend the suite "
+        "to liquidity, capacity, and terminal-event sensitivity. Mean rank-IC tests use "
         "Newey–West HAC inference; p-values are adjusted together using "
         "Benjamini–Hochberg at a 10% false-discovery-rate threshold. "
         "Supported means evidence consistent with the predeclared sign, not causality."
@@ -944,6 +976,51 @@ with tab_hypothesis:
         "data or reported results. Textual-network and LLM-disclosure hypotheses "
         "are research extensions because the current data pipeline does not yet "
         "ingest historical 10-K/10-Q text."
+    )
+
+
+    st.divider()
+    st.subheader("Market frictions and implementability · H16–H18")
+    st.caption(
+        "H16 compares momentum rank IC in the least- and most-liquid thirds using "
+        "trailing 63-trading-day average daily dollar volume. H17 compares factor "
+        "rankings before and after a 5% ADV participation cap at USD 10 million NAV. "
+        "H18 measures the change in momentum IC in months where event-aware returns "
+        "differ from raw price returns. Missing volume or event coverage is reported "
+        "as insufficient evidence, not imputed."
+    )
+    st.dataframe(
+        market_friction_summary.style.format({
+            "Effect": "{:.3f}", "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}", "q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    h16_series = market_friction_diagnostics["H16"]["low_minus_high"]
+    if h16_series.notna().any():
+        fig = px.line(
+            h16_series, title="H16 · Low-liquidity minus high-liquidity momentum rank IC"
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(yaxis_title="Rank IC difference")
+        st.plotly_chart(fig, use_container_width=True)
+    h17_frame = market_friction_diagnostics["H17"]
+    if not h17_frame.empty:
+        st.markdown("**H17 · Factor Sharpe ranking before and after ADV capacity caps**")
+        st.dataframe(h17_frame.style.format("{:.2f}"), use_container_width=True)
+    h18_frame = market_friction_diagnostics["H18"]
+    if h18_frame["Affected formation month"].any():
+        fig = px.line(
+            h18_frame[["Raw momentum rank IC", "Event-adjusted momentum rank IC"]],
+            title="H18 · Momentum IC sensitivity to terminal-event treatment",
+        )
+        fig.update_layout(yaxis_title="Spearman rank IC")
+        st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download H16–H18 diagnostics",
+        data=market_friction_panel.to_csv().encode("utf-8"),
+        file_name="market_friction_hypotheses_H16_H18.csv",
+        mime="text/csv",
     )
 
 with tab_risk:

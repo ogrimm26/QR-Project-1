@@ -12,6 +12,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+import numpy as np
 import pandas as pd
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -232,3 +233,34 @@ def fetch_monthly_price_panels(
     adjusted_monthly = adjusted_monthly[symbols].dropna(how="any")
     close_monthly = close_monthly.reindex(adjusted_monthly.index)[symbols]
     return adjusted_monthly, close_monthly
+
+
+def fetch_daily_dollar_volume(
+    tickers: list[str], start: str, end: str
+) -> pd.DataFrame:
+    """Fetch daily unadjusted dollar volume (close × reported share volume)."""
+    try:
+        import yfinance as yf
+    except ImportError as exc:
+        raise RuntimeError("Install the project dependencies with pip install -e .") from exc
+    symbols = list(dict.fromkeys(str(t).strip().upper() for t in tickers if str(t).strip()))
+    if not symbols:
+        raise ValueError("At least one ticker is required.")
+    downloaded = yf.download(
+        symbols, start=start, end=end, auto_adjust=False, progress=False,
+        group_by="column", threads=False,
+    )
+    if downloaded.empty:
+        raise ValueError("No daily OHLCV observations returned for liquidity analysis.")
+    if isinstance(downloaded.columns, pd.MultiIndex):
+        close = downloaded["Close"]
+        volume = downloaded["Volume"]
+        if isinstance(close, pd.Series):
+            close = close.to_frame(name=symbols[0])
+            volume = volume.to_frame(name=symbols[0])
+    else:
+        close = downloaded[["Close"]].rename(columns={"Close": symbols[0]})
+        volume = downloaded[["Volume"]].rename(columns={"Volume": symbols[0]})
+    dollar_volume = close.mul(volume).replace([np.inf, -np.inf], np.nan)
+    dollar_volume.index = pd.to_datetime(dollar_volume.index)
+    return dollar_volume.sort_index().dropna(how="all")
