@@ -142,6 +142,143 @@ def estimate_lead_lag_network(
     return weight_frame, strength_series
 
 
+def degree_matched_random_weights(
+    weights: pd.DataFrame, *, random_state: int = 7, swap_factor: int = 10
+) -> pd.DataFrame:
+    """Randomise a directed graph while exactly preserving in/out degrees.
+
+    Directed double-edge swaps replace (u, v), (x, y) with (u, y), (x, v).
+    Self-edges and duplicate edges are rejected. The original edge-weight
+    multiset is shuffled over the rewired edges and incoming weights are
+    renormalised. If the graph has too few swappable edges, the returned graph
+    may equal the input; callers should inspect graph size and placebo spread.
+    """
+    if not isinstance(weights, pd.DataFrame) or weights.empty:
+        raise ValueError("weights must be a non-empty DataFrame")
+    if not weights.index.is_unique or not weights.columns.is_unique:
+        raise ValueError("weights must have unique node labels")
+    if list(weights.index) != list(weights.columns):
+        raise ValueError("weights must be a square matrix with identical axes")
+    if swap_factor < 1:
+        raise ValueError("swap_factor must be positive")
+    matrix = weights.to_numpy(dtype=float)
+    if not np.isfinite(matrix).all() or (matrix < 0).any():
+        raise ValueError("weights must be finite and non-negative")
+    if np.diag(matrix).any():
+        raise ValueError("weights cannot contain self-edges")
+
+    sources, targets = np.where(matrix > 0)
+    edges = list(zip(sources.tolist(), targets.tolist()))
+    if len(edges) < 2:
+        return weights.copy()
+    edge_set = set(edges)
+    rng = np.random.default_rng(random_state)
+    attempts = swap_factor * len(edges)
+    accepted = 0
+    for _ in range(attempts):
+        first, second = rng.choice(len(edges), size=2, replace=False)
+        u, v = edges[first]
+        x, y = edges[second]
+        if u == x or v == y or u == y or x == v:
+            continue
+        new_first, new_second = (u, y), (x, v)
+        if new_first in edge_set or new_second in edge_set:
+            continue
+        edge_set.remove((u, v))
+        edge_set.remove((x, y))
+        edge_set.add(new_first)
+        edge_set.add(new_second)
+        edges[first], edges[second] = new_first, new_second
+        accepted += 1
+
+    if accepted == 0:
+        return weights.copy()
+    edge_weights = matrix[sources, targets].copy()
+    rng.shuffle(edge_weights)
+    random_matrix = np.zeros_like(matrix)
+    for (source, target), value in zip(edges, edge_weights):
+        random_matrix[source, target] = value
+    column_sums = random_matrix.sum(axis=0)
+    valid_columns = column_sums > 0
+    random_matrix[:, valid_columns] /= column_sums[valid_columns]
+    return pd.DataFrame(random_matrix, index=weights.index, columns=weights.columns)
+
+
+def neutralize_cross_sectional_signal(
+    signal: pd.DataFrame,
+    own_momentum: pd.DataFrame,
+    market_cap: pd.DataFrame | None = None,
+    industry_labels: pd.DataFrame | None = None,
+    *,
+    min_observations: int = 8,
+) -> pd.DataFrame:
+    """Residualise a signal against own momentum, log size, and industry FE.
+
+    Each date is fit independently. Industry fixed effects are included only
+    when labels are supplied and observed; no industry labels are inferred.
+    Dates with insufficient cross-sectional degrees of freedom remain NaN.
+    """
+    _validate_panel(signal, "signal")
+    _validate_panel(own_momentum, "own_momentum")
+    if not signal.index.equals(own_momentum.index) or not signal.columns.equals(own_momentum.columns):
+        raise ValueError("signal and own_momentum must have identical axes")
+    for panel, name in ((market_cap, "market_cap"), (industry_labels, "industry_labels")):
+        if panel is not None and (
+            not panel.index.equals(signal.index) or not panel.columns.equals(signal.columns)
+        ):
+            raise ValueError(f"{name} must have the same axes as signal")
+
+    residuals = pd.DataFrame(np.nan, index=signal.index, columns=signal.columns)
+    for date in signal.index:
+        frame = pd.DataFrame({
+            "signal": signal.loc[date],
+            "own_momentum": own_momentum.loc[date],
+        })
+        if market_cap is not None:
+            cap = pd.to_numeric(market_cap.loc[date], errors="coerce")
+            frame["log_market_cap"] = np.log(cap.where(cap > 0))
+        if industry_labels is not None:
+            frame["industry"] = industry_labels.loc[date].astype("string")
+        frame = frame.replace([np.inf, -np.inf], np.nan).dropna(
+            subset=["signal", "own_momentum"]
+        )
+        if "log_market_cap" in frame:
+            frame = frame.dropna(subset=["log_market_cap"])
+        if len(frame) < min_observations:
+            continue
+
+        design_parts = [pd.Series(1.0, index=frame.index, name="intercept")]
+        design_parts.append(frame["own_momentum"].astype(float))
+        if "log_market_cap" in frame:
+            design_parts.append(frame["log_market_cap"].astype(float))
+        if "industry" in frame:
+            dummies = pd.get_dummies(frame["industry"], prefix="industry", drop_first=True, dtype=float)
+            if not dummies.empty:
+                design_parts.extend([dummies[col] for col in dummies.columns])
+        design = pd.concat(design_parts, axis=1).to_numpy(dtype=float)
+        if len(frame) <= np.linalg.matrix_rank(design) + 1:
+            continue
+        y = frame["signal"].to_numpy(dtype=float)
+        beta = np.linalg.lstsq(design, y, rcond=None)[0]
+        residuals.loc[date, frame.index] = y - design @ beta
+    return residuals
+
+
+def _peer_momentum_score(
+    weights: pd.DataFrame, momentum: pd.Series
+) -> pd.Series:
+    valid = momentum.notna()
+    output = pd.Series(np.nan, index=weights.columns, dtype=float)
+    for target_asset in weights.columns:
+        incoming = weights[target_asset].where(valid, 0.0)
+        total_weight = float(incoming.sum())
+        if total_weight > 0.0:
+            output[target_asset] = float(
+                (incoming * momentum.fillna(0.0)).sum() / total_weight
+            )
+    return output
+
+
 def build_network_characteristics(
     returns: pd.DataFrame,
     own_momentum: pd.DataFrame,
@@ -151,6 +288,10 @@ def build_network_characteristics(
     min_observations: int = 24,
     min_correlation: float = 0.05,
     fdr_q: float = 0.10,
+    market_cap: pd.DataFrame | None = None,
+    industry_labels: pd.DataFrame | None = None,
+    placebo_repeats: int = 10,
+    random_state: int = 7,
 ) -> dict[str, pd.DataFrame]:
     """Build point-in-time peer momentum and network in-strength panels.
 
@@ -171,9 +312,17 @@ def build_network_characteristics(
         raise ValueError("returns and own_momentum must have identical asset columns")
     if window < min_observations or min_observations < 3:
         raise ValueError("window must be at least min_observations, which must be >= 3")
+    if placebo_repeats < 1:
+        raise ValueError("placebo_repeats must be positive")
+    for panel, name in ((market_cap, "market_cap"), (industry_labels, "industry_labels")):
+        if panel is not None and (
+            not panel.index.equals(returns.index) or not panel.columns.equals(returns.columns)
+        ):
+            raise ValueError(f"{name} must have the same axes as returns")
 
     assets = returns.columns
     peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    placebo_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     in_strength = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     demeaned = returns.sub(returns.mean(axis=1), axis=0)
 
@@ -193,17 +342,36 @@ def build_network_characteristics(
             fdr_q=fdr_q,
         )
         current_momentum = own_momentum.iloc[current]
-        valid_momentum = current_momentum.notna()
-        for target_asset in assets:
-            incoming = weights[target_asset].where(valid_momentum, 0.0)
-            total_weight = float(incoming.sum())
-            if total_weight > 0.0:
-                peer_momentum.loc[returns.index[current], target_asset] = float(
-                    (incoming * current_momentum.fillna(0.0)).sum() / total_weight
-                )
-        in_strength.loc[returns.index[current]] = strength
+        date = returns.index[current]
+        peer_momentum.loc[date] = _peer_momentum_score(weights, current_momentum)
 
+        placebo_scores = []
+        for repeat in range(placebo_repeats):
+            placebo_weights = degree_matched_random_weights(
+                weights,
+                random_state=int(random_state + current * placebo_repeats + repeat),
+                swap_factor=10,
+            )
+            placebo_scores.append(
+                _peer_momentum_score(placebo_weights, current_momentum)
+            )
+        if placebo_scores:
+            placebo_peer_momentum.loc[date] = pd.concat(
+                placebo_scores, axis=1
+            ).median(axis=1)
+        in_strength.loc[date] = strength
+
+    excess_peer_momentum = peer_momentum - placebo_peer_momentum
+    neutral_peer_momentum = neutralize_cross_sectional_signal(
+        excess_peer_momentum,
+        own_momentum,
+        market_cap,
+        industry_labels,
+    )
     return {
         "peer_momentum": peer_momentum,
         "network_in_strength": in_strength,
+        "peer_momentum_placebo": placebo_peer_momentum,
+        "peer_momentum_excess": excess_peer_momentum,
+        "peer_momentum_neutralized": neutral_peer_momentum,
     }
