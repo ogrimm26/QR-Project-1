@@ -43,15 +43,21 @@ def test_backtest_uses_previous_period_weights():
     assert result["gross_return"].tolist() == pytest.approx([0.0, 0.20, 0.0])
 
 
-def test_transaction_costs_reflect_turnover():
-    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+def test_transaction_costs_reflect_drift_aware_turnover_and_timing():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
     returns = pd.DataFrame(0.0, index=dates, columns=["A", "B"])
-    weights = pd.DataFrame([[1.0, 0.0], [0.0, 1.0]], index=dates, columns=["A", "B"])
+    weights = pd.DataFrame(
+        [[1.0, 0.0], [0.0, 1.0], [0.0, 1.0]],
+        index=dates, columns=["A", "B"],
+    )
     result = backtest(returns, weights, cost_bps=20.0)
-    assert result.loc[dates[0], "turnover"] == pytest.approx(0.5)
-    assert result.loc[dates[0], "cost"] == pytest.approx(0.001)
+    # Cash-to-A initial deployment is one unit of one-way traded notional.
+    assert result.loc[dates[0], "turnover"] == pytest.approx(0.0)
     assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
     assert result.loc[dates[1], "cost"] == pytest.approx(0.002)
+    # A-to-B rotation is charged with B's subsequent holding-period return.
+    assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[2], "cost"] == pytest.approx(0.002)
 
 
 def test_performance_summary_known_return():
