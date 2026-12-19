@@ -4,6 +4,8 @@ import pytest
 
 from qr_project.network import (
     build_network_characteristics,
+    degree_matched_random_weights,
+    neutralize_cross_sectional_signal,
     estimate_lead_lag_network,
 )
 
@@ -93,7 +95,7 @@ def test_network_characteristics_have_expected_shape_and_lag():
         min_correlation=0.0, fdr_q=0.10,
     )
 
-    assert set(result) == {"peer_momentum", "network_in_strength"}
+    assert set(result) == {\n        "peer_momentum", "network_in_strength", "peer_momentum_placebo",\n        "peer_momentum_excess", "peer_momentum_neutralized",\n    }
     for frame in result.values():
         assert frame.index.equals(dates)
         assert list(frame.columns) == assets
@@ -118,3 +120,95 @@ def test_network_rejects_invalid_false_discovery_rate():
 
     with pytest.raises(ValueError, match="fdr_q"):
         estimate_lead_lag_network(frame, frame, fdr_q=0.0)
+
+
+
+def test_degree_matched_random_graph_preserves_directed_degree_sequence():
+    assets = [f"A{i}" for i in range(12)]
+    matrix = np.zeros((12, 12), dtype=float)
+    for i in range(12):
+        matrix[i, (i + 1) % 12] = 1.0
+        matrix[i, (i + 2) % 12] = 0.5
+    weights = pd.DataFrame(matrix, index=assets, columns=assets)
+    weights = weights.div(weights.sum(axis=0).replace(0.0, np.nan), axis=1).fillna(0.0)
+
+    placebo = degree_matched_random_weights(weights, random_state=19)
+
+    assert np.array_equal((placebo.to_numpy() > 0).sum(axis=0), (weights.to_numpy() > 0).sum(axis=0))
+    assert np.array_equal((placebo.to_numpy() > 0).sum(axis=1), (weights.to_numpy() > 0).sum(axis=1))
+    assert np.allclose(np.diag(placebo), 0.0)
+    assert np.allclose(placebo.sum(axis=0).to_numpy(), 1.0)
+
+
+def test_degree_matched_random_graph_is_reproducible_and_validates_axes():
+    assets = list("ABCDE")
+    weights = pd.DataFrame(0.0, index=assets, columns=assets)
+    for i in range(5):
+        weights.iloc[i, (i + 1) % 5] = 1.0
+        weights.iloc[i, (i + 2) % 5] = 1.0
+    weights = weights.div(weights.sum(axis=0), axis=1)
+
+    first = degree_matched_random_weights(weights, random_state=4)
+    second = degree_matched_random_weights(weights, random_state=4)
+
+    pd.testing.assert_frame_equal(first, second)
+    with pytest.raises(ValueError, match="identical axes"):
+        degree_matched_random_weights(weights.rename(columns=dict(zip(assets, reversed(assets)))))
+
+
+def test_neutralized_peer_signal_is_orthogonal_to_controls():
+    rng = np.random.default_rng(202)
+    dates = pd.date_range("2020-01-31", periods=1, freq="ME")
+    assets = [f"A{i}" for i in range(40)]
+    own = pd.DataFrame(rng.normal(size=(1, 40)), index=dates, columns=assets)
+    log_cap = rng.normal(10.0, 1.0, size=40)
+    cap = pd.DataFrame(np.exp(log_cap)[None, :], index=dates, columns=assets)
+    industry_codes = np.repeat(["10", "20", "30", "40"], 10)
+    industry = pd.DataFrame([industry_codes], index=dates, columns=assets)
+    industry_effect = pd.Series(industry_codes).map(
+        {"10": 0.5, "20": -0.3, "30": 0.2, "40": -0.1}
+    ).to_numpy()
+    noise = rng.normal(scale=0.1, size=40)
+    signal = pd.DataFrame(
+        (1.7 * own.iloc[0].to_numpy() + 0.8 * log_cap + industry_effect + noise)[None, :],
+        index=dates, columns=assets,
+    )
+
+    residual = neutralize_cross_sectional_signal(
+        signal, own, cap, industry, min_observations=12
+    ).iloc[0]
+
+    assert residual.notna().all()
+    design = pd.DataFrame({
+        "intercept": 1.0,
+        "own": own.iloc[0],
+        "log_cap": np.log(cap.iloc[0]),
+    })
+    dummies = pd.get_dummies(industry.iloc[0], drop_first=True, dtype=float)
+    design = pd.concat([design, dummies], axis=1).to_numpy()
+    assert np.max(np.abs(design.T @ residual.to_numpy())) < 1e-8
+
+
+def test_network_builder_emits_placebo_and_neutralized_panels():
+    rng = np.random.default_rng(27)
+    dates = pd.date_range("2016-01-31", periods=42, freq="ME")
+    assets = [f"A{i}" for i in range(16)]
+    returns = pd.DataFrame(rng.normal(size=(42, 16)), index=dates, columns=assets)
+    momentum = pd.DataFrame(rng.normal(size=(42, 16)), index=dates, columns=assets)
+    cap = pd.DataFrame(
+        np.exp(rng.normal(10, 1, size=(42, 16))), index=dates, columns=assets
+    )
+    industry = pd.DataFrame(
+        np.tile(np.repeat(["10", "20", "30", "40"], 4), (42, 1)),
+        index=dates, columns=assets,
+    )
+
+    result = build_network_characteristics(
+        returns, momentum, window=18, min_observations=12,
+        min_correlation=0.0, placebo_repeats=2, market_cap=cap,
+        industry_labels=industry,
+    )
+
+    assert result["peer_momentum_placebo"].shape == returns.shape
+    assert result["peer_momentum_excess"].shape == returns.shape
+    assert result["peer_momentum_neutralized"].shape == returns.shape
