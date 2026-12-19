@@ -230,10 +230,10 @@ def run_market_friction_hypotheses(
     rows.append({
         "ID": "H17", "Hypothesis": "Capacity constraints change factor-strategy rankings",
         "Effect": rank_corr, "HAC t-stat": np.nan, "p-value": np.nan,
-        "Months": h17_months, "Test": "Spearman rank correlation of gross/net factor Sharpe",
+        "Months": h17_months, "Test": "Spearman rank correlation of uncapped/ADV-capped net factor Sharpe",
         "Status": h17_status,
         "Detail": (
-            f"Top gross: {gross_top or 'n/a'}; top capacity-adjusted: {capped_top or 'n/a'}. "
+            f"Top uncapped: {gross_top or 'n/a'}; top ADV-capped: {capped_top or 'n/a'}. "
             f"Assumptions: USD {capital:,.0f} NAV, {participation_rate:.1%} of ADV, "
             f"{trading_days} trading days."
         ),
@@ -268,7 +268,7 @@ def run_market_friction_hypotheses(
         "Affected formation month": changed.any(axis=1),
     })
     rows.append({
-        "ID": "H18", "Hypothesis": "Terminal-event treatment changes anomaly conclusions",
+        "ID": "H18", "Hypothesis": "Terminal-event treatment changes momentum inference",
         "Effect": h18_effect, "HAC t-stat": float(h18_test.get("t_stat", np.nan)),
         "p-value": h18_p, "Months": int(h18_test.get("observations", 0)),
         "Test": "Event-adjusted minus raw momentum rank IC in affected months",
