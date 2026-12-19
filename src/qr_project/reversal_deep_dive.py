@@ -3,7 +3,7 @@
 At formation month t, the primary signal is the negative return from t-1
 month-end to t month-end. It predicts the return from t to t+1. Optional
 daily prices separate the final five trading sessions from the earlier part
-of the prior month; this is a diagnostic for microstructure contamination,
+of the formation month; this is a diagnostic for microstructure contamination,
 not a definitive bid-ask-bounce identification strategy.
 """
 from __future__ import annotations
