@@ -88,7 +88,7 @@ When daily adjusted prices are supplied, decompose the formation month's return 
 
 Calculate a separate reversal rank IC for each component. If the apparent effect is almost entirely attributable to the final sessions, that is a warning about close-price noise, short-lived price pressure, and execution sensitivity. If the earlier-month component retains predictive content, the result is less easily explained by a last-five-session artefact.
 
-This split is diagnostic, not identification. Daily close prices alone cannot establish bid–ask bounce. A stronger test needs quote midpoints, trade direction, intraday data, or at least robust bid/ask spread estimates. The daily and monthly price panels must use the same adjustment convention and permanent security identifiers.
+This split is diagnostic, not identification. Daily close prices alone cannot establish bid–ask bounce. A stronger test needs quote midpoints, trade direction, intraday data, or at least robust bid/ask spread estimates. The engine accepts an optional daily closing-midquote panel. It independently constructs monthly midquote reversal signals and midquote forward returns, then compares their rank IC with the adjusted-close result. A weaker midquote effect alongside a strong close-price effect is consistent with transaction-price bounce, although stale quotes, quote timing, and adjustment errors remain possible. Midquote observations must be synchronised closing quotes with consistent corporate-action treatment. The daily and monthly close-price panels must use the same adjustment convention and permanent security identifiers.
 
 ### 6. Portfolio implementation
 
@@ -114,7 +114,7 @@ The cost input is a transparent scenario, not an empirically estimated spread or
 
 ## Data requirements and failure modes
 
-For an empirical conclusion, use a survivorship-aware universe with permanent identifiers, adjusted prices, delisting/terminal-event treatment, and historically valid universe membership. Daily prices should be adjusted consistently with the monthly panel. Point-in-time market capitalisation, industry, and dollar volume should be aligned to the formation date.
+For an empirical conclusion, use a survivorship-aware universe with permanent identifiers, adjusted prices, delisting/terminal-event treatment, and historically valid universe membership. Daily prices should be adjusted consistently with the monthly panel. Optional daily midquotes should be synchronised closing bid–ask midpoints, use the same permanent identifiers, and have a consistent corporate-action basis across time. Point-in-time market capitalisation, industry, and dollar volume should be aligned to the formation date.
 
 Do not forward-fill missing prices, silently convert unresolved terminal returns to zero, or use current constituents as the historical universe. Missing liquidity or industry metadata should remain missing and reduce the corresponding diagnostic's coverage.
 
