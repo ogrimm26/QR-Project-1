@@ -306,7 +306,6 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     ) = run_hypothesis_suite(
         prices, hypothesis_returns, realised, standardized, filings,
         min_months=24, fdr_q=0.10,
-        raw_characteristics=raw_characteristics,
     )
     market_friction_summary, market_friction_panel, market_friction_diagnostics = (
         run_market_friction_hypotheses(
