@@ -14,16 +14,17 @@ import pandas as pd
 def build_characteristics(prices: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Build lagged price-based characteristics at each month-end formation date.
 
-    Every characteristic uses information available no later than t-1:
-    12-1 momentum, 6-1 momentum, one-month reversal, and trailing low volatility.
+    Every characteristic uses information available no later than t-1. Momentum
+    skips that most recently completed month: 12-1 is P[t-2]/P[t-13]-1 and
+    6-1 is P[t-2]/P[t-7]-1. Reversal and volatility also use lagged returns.
     """
     if prices.empty or (prices <= 0).any().any():
         raise ValueError("prices must be non-empty and strictly positive")
     returns = prices.pct_change(fill_method=None)
     lagged_returns = returns.shift(1)
     return {
-        "momentum_12_1": prices.shift(1).div(prices.shift(13)).sub(1.0),
-        "momentum_6_1": prices.shift(1).div(prices.shift(7)).sub(1.0),
+        "momentum_12_1": prices.shift(2).div(prices.shift(13)).sub(1.0),
+        "momentum_6_1": prices.shift(2).div(prices.shift(7)).sub(1.0),
         "reversal_1m": -lagged_returns,
         "low_volatility": -lagged_returns.rolling(12, min_periods=12).std(),
     }
