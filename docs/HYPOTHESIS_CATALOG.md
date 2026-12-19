@@ -4,8 +4,8 @@ This catalogue defines the hypothesis suite implemented in the dashboard's **Hyp
 
 ## Statistical protocol
 
-- Formation-date signal at month t predicts the return from t to t+1. The conventional 12–1 momentum signal is P[t−2]/P[t−13]−1: it excludes the most recently completed month t−1.
-- Price-derived and market-state inputs are lagged through t-1.
+- Formation-date signal at month t predicts the return from t to t+1. Row t is the month-end formation date. Conventional 12–1 momentum is P[t−1]/P[t−13]−1, omitting the latest completed month t; H02 uses the negative return P[t]/P[t−1]−1 ending at formation t.
+- Price-derived inputs use only information available at formation t. The H15 market-state variable is deliberately lagged through t−1.
 - Filing-derived features use only filing vintages with `available_date <= formation_date`.
 - H01-H14 use the time series of monthly cross-sectional Spearman rank IC. H01 and H02 use their raw return-based signals for rank inference; clipped standardised model features are not substituted for the primary rank signals.
 - H15 estimates the change in monthly momentum rank IC in a high-volatility state.
@@ -21,8 +21,8 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 
 | ID | Hypothesis | Expected direction | Operational test | Main competing explanation |
 |---|---|---:|---|---|
-| H01 | 12–1 momentum | + | Rank IC of cumulative return P[t−2]/P[t−13] at formation t, skipping the latest completed month | Common market/industry trend; short-term reversal; sector momentum |
-| H02 | Short-term reversal | + | Rank IC of negative return from month-end t−2 to t−1, predicting t to t+1 | Liquidity provision; bid–ask bounce; stale prices; temporary price pressure |
+| H01 | 12–1 momentum | + | Rank IC of cumulative return P[t−1]/P[t−13] at formation t, skipping the latest completed month t | Common market/industry trend; short-term reversal; sector momentum |
+| H02 | Short-term reversal | + | Rank IC of negative return from month-end t−1 to t, predicting t to t+1 | Liquidity provision; bid–ask bounce; stale prices; temporary price pressure |
 | H03 | Low-volatility premium | + | Rank IC of negative trailing 12-month volatility | Leverage, quality, or defensive-sector exposure |
 | H04 | Value | + | Rank IC of point-in-time book-to-market | Distress and accounting measurement |
 | H05 | Profitability | + | Rank IC of gross profit / total assets | Industry composition and accounting comparability |
