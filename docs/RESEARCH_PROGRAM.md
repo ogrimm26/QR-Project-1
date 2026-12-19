@@ -306,3 +306,14 @@ H19–H21 examine whether momentum results are robust to factor crowding, indust
 - **H21 — Size-segment robustness:** estimates momentum rank IC separately in small-, mid-, and large-cap terciles formed from point-in-time market capitalisation. Each tercile has its own monthly IC series and HAC mean test. These are separate tests, not a formal test that segment effects differ from one another.
 
 The five inferential rows (H19, H20, and the three H21 size segments) receive one Benjamini–Hochberg adjustment as a single predeclared family. At least 24 usable months are required for a supported/not-supported classification. Missing industry or market-cap panels produce insufficient evidence for the corresponding tests. SEC-derived industry and market-cap coverage depends on issuer metadata and filing availability; the current Sharadar adapter does not supply a complete SIC industry panel, so H20 can remain unavailable in Sharadar mode. Synthetic data validates software behavior only.
+
+
+### Phase H — Temporal stability and horizon sensitivity (H22–H24)
+
+H22–H24 evaluate the canonical point-in-time 12–1 momentum signal against future returns. They use the same signal panel and formation dates, with no look-ahead in the forward-return construction.
+
+- **H22 — Temporal trend:** estimates the linear trend in monthly one-month rank IC, with time measured in years and Newey–West HAC errors (six lags). The predeclared directional alternative is a non-negative trend; this is not proof that the signal is stationary.
+- **H23 — Midpoint shift:** estimates the post-midpoint minus pre-midpoint mean rank-IC difference using a HAC regression with a split fixed at the chronological sample midpoint. This is a two-sided diagnostic for a level shift, not a data-mined breakpoint search. It does not establish the cause of any change.
+- **H24 — Forward-horizon sensitivity:** estimates mean cross-sectional rank IC for cumulative 1-, 3-, and 6-month forward returns. The 3- and 6-month targets overlap across formation dates; HAC lag lengths are at least horizon minus one (2 and 5 months, respectively). These overlapping horizon results are not independent.
+
+The five predeclared tests (H22, H23, and the three H24 horizons) share one Benjamini–Hochberg correction. The rolling 36-month IC is descriptive; it is not an additional inferential test. A cumulative multi-month return is measured from the formation-date price to the price at the horizon, so it includes intervening months and is not a sequence of independent monthly observations. Synthetic results validate implementation only and are not empirical market evidence.
