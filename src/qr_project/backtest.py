@@ -46,6 +46,24 @@ def equal_weight_benchmark(
     return available.div(totals, axis=0).fillna(0.0)
 
 
+
+def _drifted_weights(
+    held: pd.DataFrame, returns: pd.DataFrame, gross_return: pd.Series
+) -> pd.DataFrame:
+    """Mark held risky positions to market and express them as post-return NAV weights.
+
+    Unheld assets may have missing returns; their contribution is zero. A
+    portfolio with non-positive post-return NAV cannot be rebalanced in this
+    simple fully-funded accounting convention and is rejected.
+    """
+    nav = 1.0 + gross_return
+    if (nav <= 0.0).any():
+        date = nav.index[nav.le(0.0)][0]
+        raise ValueError(f"portfolio NAV is non-positive at {date}")
+    asset_growth = 1.0 + returns.fillna(0.0)
+    return held.mul(asset_growth).div(nav, axis=0)
+
+
 def backtest(
     returns: pd.DataFrame, weights: pd.DataFrame, cost_bps: float = 10.0
 ) -> pd.DataFrame:
@@ -56,9 +74,9 @@ def backtest(
     earned by the newly formed holdings. Initial deployment is charged in
     the first holding period, not before those holdings earn returns.
 
-    Turnover compares adjacent target allocations; it does not mark holdings
-    to market between formation dates. It is therefore a transparent
-    approximation, not exact drift-adjusted traded notional.
+    Turnover is measured against post-return, drifted holdings, rather than
+    the previous target weights. The rebalance cost is shifted to the next
+    row so it is charged alongside the newly formed portfolio's return.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
@@ -78,9 +96,8 @@ def backtest(
         )
 
     gross = (held * returns).sum(axis=1)
-    formation_turnover = (
-        0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
-    )
+    drifted = _drifted_weights(held, returns, gross)
+    formation_turnover = 0.5 * target.sub(drifted).abs().sum(axis=1)
     turnover = formation_turnover.shift(1).fillna(0.0)
     costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
@@ -101,9 +118,8 @@ def long_short_weights(
     """Form a dollar-neutral, equal-weighted top-minus-bottom portfolio.
 
     Gross exposure is split equally between the long and short sleeves. The
-    default 2.0 therefore means +100% long and -100% short. Backtest turnover
-    compares adjacent target allocations and does not include weight drift
-    between formations. Assets with missing
+    default 2.0 therefore means +100% long and -100% short. Turnover is
+    measured against post-return, drifted holdings. Assets with missing
     signals or false eligibility are excluded; ties are resolved by column
     order for reproducibility. Dates with too few assets remain uninvested.
     """
@@ -162,7 +178,8 @@ def backtest_long_short(
         )
 
     gross = (held * returns).sum(axis=1)
-    formation_turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    drifted = _drifted_weights(held, returns, gross)
+    formation_turnover = 0.5 * target.sub(drifted).abs().sum(axis=1)
     # Formation at t determines holdings over t -> t+1, so charge the
     # rebalance cost in the same period as the newly formed holdings' return.
     turnover = formation_turnover.shift(1).fillna(0.0)
