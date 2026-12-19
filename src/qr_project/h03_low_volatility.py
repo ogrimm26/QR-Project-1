@@ -77,8 +77,12 @@ def evaluate_h03_low_volatility(prices, *, market_cap=None, industries=None, pro
     if industries is not None:
         out=pd.DataFrame(np.nan,index=dates,columns=assets)
         for date in dates:
-            d=pd.get_dummies(industries.loc[date],prefix="industry",dtype=float)
-            if d.shape[1]>0: out.loc[date]=_residualize(score.loc[[date]],d.reindex(assets)).loc[date]
+            d=pd.get_dummies(industries.loc[date].reindex(assets),prefix="industry",dtype=float)
+            pair=pd.concat([score.loc[date].rename("y"),d],axis=1).replace([np.inf,-np.inf],np.nan).dropna()
+            if len(pair)>d.shape[1]+2:
+                x=np.column_stack([np.ones(len(pair)),pair.drop(columns="y").to_numpy(float)])
+                y=pair.y.to_numpy(float)
+                out.loc[date,pair.index]=y-x@np.linalg.lstsq(x,y,rcond=None)[0]
         signals["Industry-neutral"]=out
     # Beta is a continuous control and a separate low-beta benchmark.
     signals["Beta-neutral"]=_residualize(score,beta)
