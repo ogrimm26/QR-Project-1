@@ -60,6 +60,7 @@ Neutralisation requires correctly aligned, point-in-time size and industry panel
 - Q5−Q1 monotonicity is not proof that the relationship is linear or stable.
 - A positive gross spread can be erased by turnover and costs.
 - A statistically significant result can still be economically small.
+- The isolated H01 p-values and subperiod p-values are nominal diagnostics. The main H01–H15 suite's BH-adjusted q-value remains the family-level decision statistic; robustness variants must not be mined for whichever one happens to be significant.
 - Results should be replicated across survivorship-aware universes and data vendors before being treated as robust.
 - The synthetic dashboard is software calibration only. Its generated data are not designed to contain a momentum premium.
 
