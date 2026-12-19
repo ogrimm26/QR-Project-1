@@ -54,7 +54,6 @@ def _factor_crowding(signals: dict[str, pd.DataFrame]) -> pd.Series:
     if len(selected) < 2:
         raise ValueError("at least two factor panels are required for crowding")
     dates = signals[selected[0]].index
-    columns = signals[selected[0]].columns
     for key in selected[1:]:
         _validate_panels(signals[selected[0]], signals[key], signals[key], key)
     values = []
