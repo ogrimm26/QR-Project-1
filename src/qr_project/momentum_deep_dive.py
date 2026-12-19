@@ -276,7 +276,7 @@ def evaluate_h01_momentum(
         "Block-bootstrap 95% high": np.nan,
     })
     summary = pd.DataFrame(rows).set_index("Metric")
-    summary.attrs["signal_definition"] = "P[t-2] / P[t-13] - 1"
+    summary.attrs["signal_definition"] = "P[t-1] / P[t-13] - 1"
     summary.attrs["target_definition"] = "P[t+1] / P[t] - 1"
     summary.attrs["cost_bps"] = cost_bps
     summary.attrs["quantile"] = quantile
