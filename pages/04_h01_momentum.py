@@ -81,8 +81,8 @@ st.dataframe(
 left, right = st.columns(2)
 with left:
     fig = px.line(
-        diagnostics[["rank_ic"]].rolling(12, min_periods=6).mean(),
-        title="12-month rolling mean rank IC",
+        diagnostics[["rank_ic"]].rolling(36, min_periods=18).mean(),
+        title="36-month rolling mean rank IC",
         labels={"value": "Rank IC", "index": "Formation month"},
     )
     fig.add_hline(y=0, line_dash="dash", line_color="gray")
