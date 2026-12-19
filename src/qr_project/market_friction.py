@@ -65,7 +65,8 @@ def cap_dollar_neutral_weights(
         raise ValueError("invalid capital or participation configuration")
     if not weights.index.equals(adv.index) or not weights.columns.equals(adv.columns):
         raise ValueError("weights and ADV must have identical axes")
-    max_weight = adv.clip(lower=0.0) * (participation_rate * trading_days) / capital
+    clean_adv = adv.replace([np.inf, -np.inf], np.nan).where(adv >= 0.0)
+    max_weight = clean_adv * (participation_rate * trading_days) / capital
     capped = weights.where(adv.notna(), 0.0).clip(
         lower=-np.inf, upper=np.inf
     )
@@ -94,7 +95,7 @@ def _rank_ic_by_liquidity(
             "target": target.loc[date],
             "adv": adv.loc[date],
         }, axis=1).replace([np.inf, -np.inf], np.nan).dropna()
-        if len(sample) < 3 * min_assets:
+        if len(sample) < 3 * min_assets or sample["adv"].nunique() < 3:
             low_values.append(np.nan)
             high_values.append(np.nan)
             continue
@@ -187,6 +188,7 @@ def run_market_friction_hypotheses(
 
     # H17: compare factor rankings before and after an explicit ADV participation cap.
     gross_sharpes, capped_sharpes = {}, {}
+    gross_month_counts, capped_month_counts = {}, {}
     if adv is not None:
         for code, _, key, expected, _ in SIGNAL_SPECS:
             if key not in signals:
@@ -203,8 +205,10 @@ def run_market_friction_hypotheses(
             capped_series = capped_bt["net_return"].dropna()
             if len(gross_series) >= 2:
                 gross_sharpes[code] = float(performance_summary(gross_series)["Sharpe Ratio"])
+                gross_month_counts[code] = len(gross_series)
             if len(capped_series) >= 2:
                 capped_sharpes[code] = float(performance_summary(capped_series)["Sharpe Ratio"])
+                capped_month_counts[code] = len(capped_series)
         common_codes = sorted(set(gross_sharpes).intersection(capped_sharpes))
     else:
         common_codes = []
@@ -217,7 +221,8 @@ def run_market_friction_hypotheses(
         rank_changed = gross_top != capped_top
         h17_status = "Ranking changed" if rank_changed else "Ranking stable"
         h17_months = min(
-            int(gross_rank.notna().sum()), int(capped_rank.notna().sum())
+            min(gross_month_counts[code], capped_month_counts[code])
+            for code in common_codes
         )
     else:
         rank_corr, gross_top, capped_top = np.nan, "", ""
