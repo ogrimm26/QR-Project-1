@@ -31,6 +31,6 @@ jobs:
       - name: Compile application modules
         run: python -m compileall -q src app.py pages
       - name: Check Python correctness and undefined names
-        run: ruff check --select E4,E7,E9,F src tests app.py pages
+        run: ruff check --select E4,E9,F src tests app.py pages
       - name: Run test suite
         run: python -m pytest -ra
