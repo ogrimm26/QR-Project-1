@@ -246,12 +246,27 @@ def build_pit_fundamental_characteristics(
                     -latest["total_debt"] / latest["total_assets"]
                 )
 
-            if len(asset_filings) >= 5:
-                prior_year = asset_filings.iloc[-5]
-                if prior_year["total_assets"] > 0:
-                    output["asset_growth"].loc[date, asset] = -(
-                        latest["total_assets"] / prior_year["total_assets"] - 1.0
-                    )
+            # Match a fiscal observation approximately one year earlier.
+            # A positional -5 row assumes perfectly regular quarterly reports
+            # and can silently compare the wrong periods after missing filings.
+            prior_candidates = asset_filings.loc[
+                (asset_filings["fiscal_period_end"] < latest["fiscal_period_end"])
+            ].copy()
+            if not prior_candidates.empty:
+                prior_candidates["period_gap_days"] = (
+                    latest["fiscal_period_end"] - prior_candidates["fiscal_period_end"]
+                ).dt.days
+                prior_candidates = prior_candidates.loc[
+                    prior_candidates["period_gap_days"].between(330, 400)
+                ]
+                if not prior_candidates.empty:
+                    prior_year = prior_candidates.iloc[
+                        (prior_candidates["period_gap_days"] - 365).abs().argmin()
+                    ]
+                    if prior_year["total_assets"] > 0:
+                        output["asset_growth"].loc[date, asset] = -(
+                            latest["total_assets"] / prior_year["total_assets"] - 1.0
+                        )
 
     return output
 
