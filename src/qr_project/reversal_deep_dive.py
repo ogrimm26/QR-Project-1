@@ -118,7 +118,7 @@ def evaluate_h02_reversal(
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Evaluate H02 with predeclared primary test and mechanism diagnostics.
 
-    Primary inference is the mean monthly rank IC of negative prior-month
+    Primary inference is the mean monthly rank IC of negative latest-completed-month
     returns. Other rows are sensitivity diagnostics and are not separate
     confirmatory discoveries. Liquidity and control panels must be point-in-time.
     """
