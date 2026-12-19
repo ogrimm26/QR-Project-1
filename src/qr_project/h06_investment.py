@@ -43,7 +43,7 @@ def _boot(s,nrep,seed,block=6):
     return tuple(np.quantile(out,[.025,.975]).astype(float))
 
 def _quintiles(signal,forward):
-    names=["Q1 conservative","Q2","Q3","Q4","Q5 aggressive"]
+    names=["Q1 aggressive","Q2","Q3","Q4","Q5 conservative"]
     out=pd.DataFrame(np.nan,index=signal.index,columns=names)
     for date in signal.index:
         p=pd.concat([signal.loc[date].rename("s"),forward.loc[date].rename("r")],axis=1).replace([np.inf,-np.inf],np.nan).dropna()
@@ -77,7 +77,7 @@ def evaluate_h06_conservative_investment(prices,filings,*,market_prices=None,cos
     for i,(name,sig) in enumerate(signals.items()):
         ic=information_coefficients(sig,forward)["Rank IC"];ics[name]=ic;lo,hi=_boot(ic,bootstrap_repetitions,seed+i)
         rows.append({"Signal":name,**_stats(ic),"Block bootstrap 95% low":lo,"Block bootstrap 95% high":hi,"Role":"Primary" if i==0 else "Diagnostic"})
-    quint=_quintiles(raw,forward);spread=quint["Q1 conservative"]-quint["Q5 aggressive"];lo,hi=_boot(spread,bootstrap_repetitions,seed+20)
+    quint=_quintiles(raw,forward);spread=quint["Q5 conservative"]-quint["Q1 aggressive"];lo,hi=_boot(spread,bootstrap_repetitions,seed+20)
     rows.append({"Signal":"Conservative minus aggressive return",**_stats(spread),"Block bootstrap 95% low":lo,"Block bootstrap 95% high":hi,"Role":"Portfolio diagnostic"})
     # Compare conservative/aggressive spreads in high and low profitability groups.
     interaction_rows=[]
@@ -89,7 +89,7 @@ def evaluate_h06_conservative_investment(prices,filings,*,market_prices=None,cos
             q=p.loc[mask]
             if len(q)<10:continue
             bins=pd.qcut(q.investment.rank(method="first"),2,labels=False);means=q.groupby(bins,observed=True).ret.mean()
-            if len(means)==2:interaction_rows.append({"date":date,"profitability_group":label,"conservative_minus_aggressive":float(means.iloc[0]-means.iloc[-1])})
+            if len(means)==2:interaction_rows.append({"date":date,"profitability_group":label,"conservative_minus_aggressive":float(means.iloc[-1]-means.iloc[0])})
     interactions=pd.DataFrame(interaction_rows)
     if not interactions.empty:interactions=interactions.pivot(index="date",columns="profitability_group",values="conservative_minus_aggressive").reindex(prices.index)
     weights=pd.DataFrame(0.,index=prices.index,columns=prices.columns)
