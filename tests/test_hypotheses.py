@@ -104,6 +104,29 @@ def test_h03_uses_raw_unclipped_lagged_total_volatility_for_rank_ic():
     expected = -returns.shift(1).rolling(12,min_periods=12).std(ddof=1)
     pd.testing.assert_frame_equal(signals["low_volatility"],expected)
 
+
+def test_h04_uses_raw_point_in_time_book_to_market_not_clipped_zscore():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(404)
+    prices = pd.DataFrame(100*np.cumprod(1+rng.normal(0,.02,(36,10)),axis=0),index=dates,columns=assets)
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    standardized["book_to_market"] = pd.DataFrame(3.0,index=dates,columns=assets)
+    rows = []
+    for j, asset in enumerate(assets):
+        rows.append({"asset":asset,"fiscal_period_end":pd.Timestamp("2020-12-31"),
+            "available_date":pd.Timestamp("2021-02-15"),"revision":0,
+            "book_equity":50.0+10*j,"total_assets":100.0,"revenue":50.0,
+            "gross_profit":20.0,"operating_income":10.0,"total_debt":30.0,
+            "shares_outstanding":10.0})
+    signals,_,_ = build_hypothesis_features(prices,returns,standardized,pd.DataFrame(rows))
+    expected = pd.DataFrame(np.nan,index=dates,columns=assets)
+    for date in dates[1:]:
+        for j, asset in enumerate(assets):
+            expected.loc[date,asset]=(50.0+10*j)/(prices.loc[date,asset]*10.0)
+    pd.testing.assert_frame_equal(signals["book_to_market"],expected)
+
 def test_hypothesis_features_preserve_point_in_time_filing_revisions():
     dates = pd.date_range("2021-01-31", periods=36, freq="ME")
     assets = [f"A{i}" for i in range(10)]
