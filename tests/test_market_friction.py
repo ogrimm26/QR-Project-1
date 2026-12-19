@@ -92,3 +92,35 @@ def test_terminal_event_sensitivity_uses_adjusted_forward_returns():
     )
     assert diagnostics[("H18", "Affected formation month")].any()
     assert summary.loc["H18", "Months"] >= 1
+
+
+def test_h16_and_h17_run_when_daily_liquidity_coverage_is_available():
+    from qr_project.hypotheses import SIGNAL_SPECS
+
+    rng = np.random.default_rng(29)
+    dates = pd.date_range("2012-01-31", periods=48, freq="ME")
+    assets = [f"A{i}" for i in range(36)]
+    signals = {
+        key: pd.DataFrame(
+            rng.normal(size=(48, 36)), index=dates, columns=assets,
+        )
+        for _, _, key, _, _ in SIGNAL_SPECS
+    }
+    returns = pd.DataFrame(
+        rng.normal(0.005, 0.04, size=(48, 36)), index=dates, columns=assets,
+    )
+    adv = pd.DataFrame(
+        rng.lognormal(mean=15.0, sigma=1.0, size=(48, 36)),
+        index=dates, columns=assets,
+    )
+
+    summary, _, diagnostics = run_market_friction_hypotheses(
+        signals, returns, returns, returns.shift(-1), adv,
+        corporate_actions=pd.DataFrame(), min_months=24,
+    )
+
+    assert summary.loc["H16", "Months"] >= 24
+    assert np.isfinite(summary.loc["H16", "Effect"])
+    assert summary.loc["H17", "Months"] >= 24
+    assert len(diagnostics["H17"]) == len(SIGNAL_SPECS)
+    assert summary.loc["H17", "Status"] in {"Ranking changed", "Ranking stable"}
