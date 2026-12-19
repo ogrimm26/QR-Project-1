@@ -185,6 +185,26 @@ def test_hypothesis_evaluator_applies_hac_and_familywise_fdr():
     assert summary.loc["H15", "Test"] == "High-volatility IC interaction"
 
 
+def test_h02_uses_raw_unclipped_prior_month_reversal_for_rank_ic():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(29)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.02, (36, 10)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    standardized["reversal_1m"] = pd.DataFrame(
+        -3.0, index=dates, columns=assets
+    )
+    signals, _, _ = build_hypothesis_features(
+        prices, returns, standardized, _filings(assets, dates),
+    )
+    expected = -(prices.shift(1).div(prices.shift(2)).sub(1.0))
+    pd.testing.assert_frame_equal(signals["reversal_1m"], expected)
+
+
 def test_insufficient_history_is_not_mislabelled_as_a_negative_result():
     rng = np.random.default_rng(1)
     dates = pd.date_range("2020-01-31", periods=18, freq="ME")
