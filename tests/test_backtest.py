@@ -257,3 +257,15 @@ def test_equal_weight_benchmark_excludes_infinite_returns():
     assert weights.loc[dates[0], "A"] == pytest.approx(0.5)
     assert weights.loc[dates[0], "B"] == 0.0
     assert weights.loc[dates[0], "C"] == pytest.approx(0.5)
+
+
+
+def test_long_short_backtest_rejects_infinite_held_return():
+    from qr_project.backtest import backtest_long_short
+
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame({"LONG": [1.0, 0.0]}, index=dates)
+    returns = pd.DataFrame({"LONG": [0.0, float("inf")]}, index=dates)
+
+    with pytest.raises(ValueError, match="missing return for held asset LONG"):
+        backtest_long_short(returns, weights)
