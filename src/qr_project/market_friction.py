@@ -273,19 +273,49 @@ def run_market_friction_hypotheses(
     changed = (adjusted_forward.notna() != raw_forward.notna()) | (
         (adjusted_forward - raw_forward).abs().gt(1e-12)
     )
-    affected_months = int(changed.any(axis=1).sum())
-    h18_difference = (adjusted_ic - raw_ic).where(changed.any(axis=1)).dropna()
+    # A changed forward return is attributed to a terminal event only when
+    # the affected asset has a documented terminal action in the following
+    # return month. This avoids treating unrelated price revisions as delistings.
+    event_affected = pd.DataFrame(
+        False, index=changed.index, columns=changed.columns
+    )
+    if terminal.any():
+        event_rows = actions.loc[terminal].copy()
+        event_rows["date"] = pd.to_datetime(event_rows["date"], errors="coerce")
+        identity_column = "asset_id" if "asset_id" in event_rows.columns else "ticker"
+        event_rows[identity_column] = (
+            event_rows[identity_column].astype(str).str.upper()
+        )
+        for event in event_rows.dropna(subset=["date", identity_column]).itertuples(index=False):
+            asset = getattr(event, identity_column)
+            if asset not in event_affected.columns:
+                continue
+            event_month = pd.Timestamp(event.date).to_period("M").to_timestamp("M")
+            formation_month = event_month - pd.offsets.MonthEnd(1)
+            if formation_month in event_affected.index:
+                event_affected.at[formation_month, asset] = True
+    event_changed = changed & event_affected
+    affected_months = int(event_changed.any(axis=1).sum())
+    event_raw_ic = information_coefficients(
+        signals["momentum_12_1"], raw_forward.where(event_affected)
+    )["Rank IC"]
+    event_adjusted_ic = information_coefficients(
+        signals["momentum_12_1"], adjusted_forward.where(event_affected)
+    )["Rank IC"]
+    h18_difference = (
+        event_adjusted_ic - event_raw_ic
+    ).where(event_changed.any(axis=1)).dropna()
     h18_test = pd.Series(dtype=float)
-    if terminal.any() and affected_months and len(h18_difference) >= 5:
+    if affected_months and len(h18_difference) >= 5:
         h18_test = _hac_mean_irregular(h18_difference)
     h18_effect = float(h18_test.get("mean", np.nan))
     h18_p = float(h18_test.get("p_value", np.nan))
     p_values.append(h18_p)
     diagnostics["H18"] = pd.DataFrame({
-        "Raw momentum rank IC": raw_ic,
-        "Event-adjusted momentum rank IC": adjusted_ic,
-        "Adjusted minus raw": adjusted_ic - raw_ic,
-        "Affected formation month": changed.any(axis=1),
+        "Raw momentum rank IC": event_raw_ic,
+        "Event-adjusted momentum rank IC": event_adjusted_ic,
+        "Adjusted minus raw": event_adjusted_ic - event_raw_ic,
+        "Affected formation month": event_changed.any(axis=1),
     })
     rows.append({
         "ID": "H18", "Hypothesis": "Terminal-event treatment changes momentum inference",
