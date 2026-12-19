@@ -185,7 +185,7 @@ def test_hypothesis_evaluator_applies_hac_and_familywise_fdr():
     assert summary.loc["H15", "Test"] == "High-volatility IC interaction"
 
 
-def test_h02_uses_raw_unclipped_prior_month_reversal_for_rank_ic():
+def test_h02_uses_raw_unclipped_latest_month_reversal_for_rank_ic():
     dates = pd.date_range("2021-01-31", periods=36, freq="ME")
     assets = [f"A{i}" for i in range(10)]
     rng = np.random.default_rng(29)
