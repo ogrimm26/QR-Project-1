@@ -83,8 +83,12 @@ def test_forward_returns_reject_nonpositive_or_infinite_observed_prices():
 
 def test_information_coefficients_treat_infinities_as_missing():
     dates = pd.date_range("2024-01-31", periods=1, freq="ME")
-    signal = pd.DataFrame([[1.0, 2.0, np.inf, 4.0]], index=dates, columns=list("ABCD"))
-    returns = pd.DataFrame([[0.1, 0.2, 0.3, np.inf]], index=dates, columns=list("ABCD"))
+    signal = pd.DataFrame(
+        [[1.0, 2.0, np.inf, 4.0, 3.0]], index=dates, columns=list("ABCDE")
+    )
+    returns = pd.DataFrame(
+        [[0.1, 0.2, 0.3, np.inf, 0.3]], index=dates, columns=list("ABCDE")
+    )
 
     result = information_coefficients(signal, returns)
 
