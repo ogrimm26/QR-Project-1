@@ -12,6 +12,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+import numpy as np
 import pandas as pd
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
