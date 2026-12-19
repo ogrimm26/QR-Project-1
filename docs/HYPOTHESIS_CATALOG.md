@@ -46,6 +46,8 @@ H15's high-volatility threshold is an expanding historical median. It is not est
 
 Both dashboards support empirical CSV panels but clearly distinguish uploaded-data results from synthetic software calibration.
 
+- H03, H04 and H05 have dedicated deep dives: [low volatility](H03_LOW_VOLATILITY_DEEP_DIVE.md), [value](H04_VALUE_DEEP_DIVE.md), and [profitability and quality](H05_PROFITABILITY_DEEP_DIVE.md). H05 compares raw gross profitability with alternative accounting definitions, neutralisation controls, persistence, and profitability spreads within valuation groups.
+
 ## Why these hypotheses?
 
 ### 1. Information diffusion and economic networks
