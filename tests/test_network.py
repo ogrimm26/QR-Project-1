@@ -95,7 +95,10 @@ def test_network_characteristics_have_expected_shape_and_lag():
         min_correlation=0.0, fdr_q=0.10,
     )
 
-    assert set(result) == {\n        "peer_momentum", "network_in_strength", "peer_momentum_placebo",\n        "peer_momentum_excess", "peer_momentum_neutralized",\n    }
+    assert set(result) == {
+        "peer_momentum", "network_in_strength", "peer_momentum_placebo",
+        "peer_momentum_excess", "peer_momentum_neutralized",
+    }
     for frame in result.values():
         assert frame.index.equals(dates)
         assert list(frame.columns) == assets
