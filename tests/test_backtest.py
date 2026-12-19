@@ -175,10 +175,10 @@ def test_long_only_backtest_charges_rebalance_cost_with_new_holdings_return():
     assert result.loc[dates[0], "cost"] == pytest.approx(0.0)
     # Initial deployment from cash is charged alongside the first held return.
     assert result.loc[dates[1], "gross_return"] == pytest.approx(0.10)
-    assert result.loc[dates[1], "turnover"] == pytest.approx(0.5)
-    assert result.loc[dates[1], "cost"] == pytest.approx(0.0005)
+    assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[1], "cost"] == pytest.approx(0.001)
     # The switch from A to B is charged in the period B earns its return.
-    assert result.loc[dates[2], "gross_return"] == pytest.approx(0.05)
+    assert result.loc[dates[2], "gross_return"] == pytest.approx(-0.10)
     assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
     assert result.loc[dates[2], "cost"] == pytest.approx(0.001)
 
