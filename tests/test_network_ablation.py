@@ -1,0 +1,52 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from qr_project.network_ablation import walk_forward_network_ablation
+
+
+def test_network_ablation_uses_one_common_sample_for_all_variants():
+    rng = np.random.default_rng(41)
+    dates = pd.date_range("2015-01-31", periods=30, freq="ME")
+    assets = [f"A{i}" for i in range(12)]
+    frames = {
+        name: pd.DataFrame(rng.normal(size=(30, 12)), index=dates, columns=assets)
+        for name in (
+            "momentum_12_1", "reversal_1m", "peer_momentum",
+            "peer_momentum_neutralized", "peer_momentum_placebo",
+        )
+    }
+    target = 0.01 * frames["momentum_12_1"] + pd.DataFrame(
+        rng.normal(scale=0.01, size=(30, 12)), index=dates, columns=assets
+    )
+    frames["peer_momentum_placebo"].iloc[4, 0] = np.nan
+    frames["peer_momentum_neutralized"].iloc[8, 1] = np.nan
+
+    predictions, summary = walk_forward_network_ablation(
+        frames, target, train_window=12, min_train_months=6,
+        ridge_alpha=1.0, quantile=0.25, cost_bps=10,
+    )
+
+    assert set(predictions) == {
+        "Baseline", "Raw peer momentum",
+        "Neutralised peer momentum", "Degree-matched placebo",
+    }
+    common_counts = [int(frame.notna().sum().sum()) for frame in predictions.values()]
+    assert len(set(common_counts)) == 1
+    assert summary["Common target observations"].nunique() == 1
+    assert summary["Common target observations"].iloc[0] == (
+        target.notna() & frames["peer_momentum_placebo"].notna()
+        & frames["peer_momentum_neutralized"].notna()
+        & frames["peer_momentum"].notna()
+        & frames["momentum_12_1"].notna()
+        & frames["reversal_1m"].notna()
+    ).sum().sum()
+    assert predictions["Baseline"].iloc[:6].isna().all().all()
+
+
+def test_network_ablation_rejects_missing_variant_feature():
+    dates = pd.date_range("2020-01-31", periods=4, freq="ME")
+    assets = list("ABCD")
+    frame = pd.DataFrame(np.ones((4, 4)), index=dates, columns=assets)
+    with pytest.raises(ValueError, match="missing network features"):
+        walk_forward_network_ablation({"baseline": frame}, frame)

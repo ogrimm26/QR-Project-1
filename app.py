@@ -23,6 +23,7 @@ from qr_project.multifactor import (
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
 from qr_project.network import build_network_characteristics
+from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
@@ -378,6 +379,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     hypothesis_portfolios,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
+network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
+    standardized, realised, train_window=60, min_train_months=24,
+    ridge_alpha=10.0, quantile=quantile, cost_bps=cost_bps,
+)
+
 momentum = combined["Momentum (net)"]
 benchmark_returns = combined["Equal weight"]
 metrics = performance_summary(momentum)
@@ -400,8 +406,8 @@ st.caption(
     f"{lookback}–{skip} momentum · {cost_bps} bps one-way cost · seed {seed}"
 )
 
-tab_perf, tab_factor, tab_multi, tab_hypothesis, tab_risk, tab_data = st.tabs(
-    ["Performance", "Factor diagnostics", "Multi-factor lab", "Hypothesis lab", "Risk & robustness", "Data"]
+tab_perf, tab_factor, tab_multi, tab_ablation, tab_hypothesis, tab_risk, tab_data = st.tabs(
+    ["Performance", "Factor diagnostics", "Multi-factor lab", "Network ablation", "Hypothesis lab", "Risk & robustness", "Data"]
 )
 
 with tab_perf:
@@ -689,6 +695,79 @@ with tab_multi:
         "All models use a 60-month rolling window and at least 24 prior usable "
         "months. Ridge alpha=10; Elastic Net alpha=0.0005 and L1 ratio=0.5; "
         "Fama–MacBeth averages prior monthly OLS slopes."
+    )
+
+
+with tab_ablation:
+    st.subheader("Does network information add out-of-sample value?")
+    st.caption(
+        "Four Ridge specifications are refit at every formation date using only "
+        "strictly prior labels. Baseline, raw peer momentum, neutralised peer momentum, "
+        "and degree-matched placebo are evaluated on one common date–asset sample. "
+        "Portfolios are dollar-neutral (100% long / 100% short) and use the selected "
+        "one-way trading cost. This is an ablation, not a causal identification design."
+    )
+    st.info(
+        "Common-sample rule: an asset-date is retained only when every baseline feature, "
+        "all three network features, and the next-period target are observed. This makes "
+        "the variants directly comparable, at the cost of reducing coverage."
+    )
+    st.dataframe(
+        network_ablation_summary.style.format({
+            "Mean rank IC": "{:.3f}", "IC HAC t-stat": "{:.2f}",
+            "IC HAC p-value": "{:.3f}", "OOS R²": "{:.3f}",
+            "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}", "Mean one-way turnover": "{:.1%}",
+            "Common target observations": "{:,.0f}",
+        }),
+        use_container_width=True,
+    )
+    ablation_ic = pd.DataFrame({
+        name: information_coefficients(score, realised)["Rank IC"]
+        for name, score in network_ablation_predictions.items()
+    })
+    left, right = st.columns([1.5, 1])
+    with left:
+        fig = px.line(
+            ablation_ic, x=ablation_ic.index, y=ablation_ic.columns,
+            title="Monthly out-of-sample rank IC by specification",
+            labels={"value": "Spearman rank IC", "variable": "Specification"},
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="#8b95a5")
+        fig.update_layout(hovermode="x unified", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        mean_ic = ablation_ic.mean().rename("Mean OOS rank IC").rename_axis(
+            "Specification"
+        ).reset_index()
+        fig = px.bar(
+            mean_ic, x="Specification", y="Mean OOS rank IC",
+            title="Mean OOS rank IC",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="#8b95a5")
+        fig.update_layout(xaxis_tickangle=-25)
+        st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download network ablation outputs",
+        data=pd.concat(
+            {
+                "summary": network_ablation_summary,
+                "monthly_rank_ic": ablation_ic,
+                "prediction_baseline": network_ablation_predictions["Baseline"],
+                "prediction_raw_peer": network_ablation_predictions["Raw peer momentum"],
+                "prediction_neutralised": network_ablation_predictions["Neutralised peer momentum"],
+                "prediction_placebo": network_ablation_predictions["Degree-matched placebo"],
+            },
+            axis=1,
+        ).to_csv().encode("utf-8"),
+        file_name="network_walk_forward_ablation.csv",
+        mime="text/csv",
+    )
+    st.caption(
+        "HAC inference is reported for mean monthly rank IC. Net portfolio metrics "
+        "charge turnover costs but do not include borrow fees, financing, market impact, "
+        "liquidity constraints or capacity. Missingness is controlled across variants; "
+        "the training window and target timing are identical."
     )
 
 with tab_hypothesis:
