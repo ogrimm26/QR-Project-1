@@ -201,8 +201,10 @@ def run_market_friction_hypotheses(
             )
             gross_bt = backtest_long_short(adjusted_returns, weights, cost_bps=cost_bps)
             capped_bt = backtest_long_short(adjusted_returns, capped_weights, cost_bps=cost_bps)
-            gross_series = gross_bt["net_return"].dropna()
-            capped_series = capped_bt["net_return"].dropna()
+            gross_active = weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
+            capped_active = capped_weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
+            gross_series = gross_bt["net_return"].where(gross_active).dropna()
+            capped_series = capped_bt["net_return"].where(capped_active).dropna()
             if len(gross_series) >= 2:
                 gross_sharpes[code] = float(performance_summary(gross_series)["Sharpe Ratio"])
                 gross_month_counts[code] = len(gross_series)
