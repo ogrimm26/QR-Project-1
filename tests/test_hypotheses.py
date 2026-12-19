@@ -112,6 +112,26 @@ def test_h05_uses_raw_point_in_time_gross_profitability_for_rank_ic():
     pd.testing.assert_frame_equal(signals["gross_profitability"], expected)
 
 
+def test_h06_uses_raw_point_in_time_asset_growth_for_rank_ic():
+    dates = pd.date_range("2020-01-31", periods=12, freq="ME")
+    assets = ["A", "B", "C", "D", "E", "F"]
+    prices = pd.DataFrame(
+        np.tile(np.linspace(10.0, 15.0, len(dates))[:, None], (1, len(assets))),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change().fillna(0.0)
+    filings = _filings(assets, dates)
+    # Add the fields needed by the validated PIT fundamentals builder.
+    filings["gross_profit"] = 20.0
+    filings["revenue"] = 50.0
+    filings["total_debt"] = 30.0
+    filings["sic"] = 7372
+    standardized = _standardized(dates, assets)
+    signals, _, _ = build_hypothesis_features(prices, returns, standardized, filings)
+    expected = build_pit_fundamental_characteristics(prices, filings)["asset_growth"]
+    pd.testing.assert_frame_equal(signals["asset_growth"], expected)
+
+
 def test_h03_uses_raw_unclipped_lagged_total_volatility_for_rank_ic():
     dates = pd.date_range("2021-01-31", periods=40, freq="ME")
     assets = [f"A{i}" for i in range(12)]
