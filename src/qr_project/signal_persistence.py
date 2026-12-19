@@ -75,6 +75,8 @@ def evaluate_signal_persistence(
         raise ValueError("prices must use a DatetimeIndex")
     if not prices.index.is_monotonic_increasing or prices.index.has_duplicates:
         raise ValueError("monthly dates must be sorted and unique")
+    if (prices.dropna() <= 0).any().any():
+        raise ValueError("observed prices must be strictly positive")
     if min_assets < 3 or min_train_months < 12 or min_test_months < 5:
         raise ValueError("invalid minimum sample configuration")
     if not 0 < fdr_q <= 1:
@@ -99,14 +101,21 @@ def evaluate_signal_persistence(
     forecast = pd.Series(np.nan, index=ic.index, name="ar1_forecast")
     benchmark = pd.Series(np.nan, index=ic.index, name="expanding_mean_forecast")
     for i in range(len(ic)):
-        history = ic.iloc[:i].dropna()
-        if len(history) < min_train_months:
+        history = ic.iloc[:i]
+        observed_history = history.dropna()
+        if len(observed_history) < min_train_months:
             continue
-        benchmark.iloc[i] = float(history.mean())
+        benchmark.iloc[i] = float(observed_history.mean())
+        # Preserve calendar gaps: never compress missing IC months into
+        # adjacent observations when constructing AR(1) training pairs.
         train = pd.concat(
             [history.rename("y"), history.shift(1).rename("x")], axis=1
         ).dropna()
-        if len(train) < min_train_months or train["x"].nunique() < 2:
+        if (
+            len(train) < min_train_months
+            or train["x"].nunique() < 2
+            or pd.isna(history.iloc[-1])
+        ):
             continue
         design = sm.add_constant(train["x"].to_numpy(dtype=float))
         fit = sm.OLS(train["y"].to_numpy(dtype=float), design).fit()
