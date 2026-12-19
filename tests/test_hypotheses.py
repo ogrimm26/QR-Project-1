@@ -84,14 +84,11 @@ def test_h01_uses_raw_unclipped_momentum_for_rank_ic():
     standardized["momentum_12_1"] = pd.DataFrame(
         3.0, index=dates, columns=assets
     )
-    raw_momentum = pd.DataFrame(
-        np.tile(np.arange(10.0), (36, 1)), index=dates, columns=assets
-    )
     signals, _, _ = build_hypothesis_features(
         prices, returns, standardized, _filings(assets, dates),
-        raw_characteristics={"momentum_12_1": raw_momentum},
     )
-    pd.testing.assert_frame_equal(signals["momentum_12_1"], raw_momentum)
+    expected = prices.shift(2).div(prices.shift(13)).sub(1.0)
+    pd.testing.assert_frame_equal(signals["momentum_12_1"], expected)
 
 
 def test_hypothesis_features_preserve_point_in_time_filing_revisions():
@@ -275,7 +272,7 @@ def test_full_hypothesis_suite_runs_on_synthetic_research_pipeline():
 
     summary, monthly_ic, regimes, signals = run_hypothesis_suite(
         prices, returns, forward_returns(prices), standardized, filings,
-        min_months=24, fdr_q=0.10, raw_characteristics=raw,
+        min_months=24, fdr_q=0.10,
     )
 
     assert len(summary) == 15
