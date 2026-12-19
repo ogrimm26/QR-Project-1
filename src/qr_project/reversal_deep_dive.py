@@ -142,7 +142,6 @@ def evaluate_h02_reversal(
     dollar_volume: pd.DataFrame | None = None,
     daily_prices: pd.DataFrame | None = None,
     daily_midquotes: pd.DataFrame | None = None,
-    daily_midquotes: pd.DataFrame | None = None,
     min_assets: int = 10,
     quantile: float = 0.20,
     cost_bps: float = 10.0,
