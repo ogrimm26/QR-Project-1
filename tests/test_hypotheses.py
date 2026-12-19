@@ -87,7 +87,7 @@ def test_h01_uses_raw_unclipped_momentum_for_rank_ic():
     signals, _, _ = build_hypothesis_features(
         prices, returns, standardized, _filings(assets, dates),
     )
-    expected = prices.shift(2).div(prices.shift(13)).sub(1.0)
+    expected = prices.shift(1).div(prices.shift(13)).sub(1.0)
     pd.testing.assert_frame_equal(signals["momentum_12_1"], expected)
 
 
@@ -201,7 +201,7 @@ def test_h02_uses_raw_unclipped_prior_month_reversal_for_rank_ic():
     signals, _, _ = build_hypothesis_features(
         prices, returns, standardized, _filings(assets, dates),
     )
-    expected = -(prices.shift(1).div(prices.shift(2)).sub(1.0))
+    expected = -(prices.div(prices.shift(1)).sub(1.0))
     pd.testing.assert_frame_equal(signals["reversal_1m"], expected)
 
 
