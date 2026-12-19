@@ -23,29 +23,74 @@ with st.sidebar:
     quantile = st.slider("Long / short quantile", 0.05, 0.40, 0.20, 0.05)
     seed = st.number_input("Random seed", min_value=0, max_value=100000, value=73)
 
-
-@st.cache_data(show_spinner=False)
-def run_calibration(assets: int, years: int, cost_bps: int, quantile: float, seed: int):
-    daily = generate_daily_returns(
-        n_assets=assets, n_days=252 * years, seed=seed
-    )
-    prices = to_monthly_prices(daily)
-    return (prices,) + evaluate_h01_momentum(
-        prices, min_assets=max(10, assets // 4), cost_bps=cost_bps,
-        quantile=quantile, bootstrap_repetitions=1000, seed=seed,
-    )
-
-
-prices, summary, diagnostics, quantiles, portfolio = run_calibration(
-    assets, years, cost_bps, quantile, int(seed)
+st.subheader("Use a real monthly panel or synthetic calibration")
+st.markdown(
+    "Upload a wide monthly adjusted-price panel. The first column must be dates; "
+    "remaining columns are stable security identifiers. Optional market-cap and "
+    "industry panels must have exactly the same dates and columns."
 )
-st.warning(
-    "Synthetic calibration only. The generated universe has no calibrated "
-    "momentum premium. These outputs validate timing, inference, and portfolio "
-    "plumbing; they are not empirical evidence. Size/industry-neutral tests "
-    "require point-in-time market-cap and industry panels and are exposed in "
-    "the research engine, not fabricated for this synthetic page."
-)
+price_file = st.file_uploader("Monthly adjusted prices CSV", type=["csv"], key="h01_prices")
+cap_file = st.file_uploader("Point-in-time market capitalisation CSV (optional)", type=["csv"], key="h01_cap")
+industry_file = st.file_uploader("Point-in-time industry labels CSV (optional)", type=["csv"], key="h01_industry")
+
+
+def read_panel(upload, *, numeric: bool):
+    frame = pd.read_csv(upload)
+    if frame.shape[1] < 2:
+        raise ValueError("CSV needs a date column and at least one asset column.")
+    date_column = frame.columns[0]
+    frame[date_column] = pd.to_datetime(frame[date_column], errors="raise")
+    frame = frame.set_index(date_column).sort_index()
+    if frame.index.has_duplicates:
+        raise ValueError("CSV contains duplicate monthly dates.")
+    if numeric:
+        frame = frame.apply(pd.to_numeric, errors="coerce")
+    return frame
+
+
+if price_file is not None:
+    try:
+        prices = read_panel(price_file, numeric=True)
+        market_cap = read_panel(cap_file, numeric=True) if cap_file is not None else None
+        industries = read_panel(industry_file, numeric=False) if industry_file is not None else None
+        summary, diagnostics, quantiles, portfolio = evaluate_h01_momentum(
+            prices, market_cap=market_cap, industries=industries,
+            min_assets=max(10, min(30, prices.shape[1] // 4)),
+            cost_bps=cost_bps, quantile=quantile,
+        )
+        empirical = True
+        st.info(
+            "Uploaded-data mode. Results are only as credible as the supplied "
+            "adjusted prices, stable identifiers, historical universe, delisting "
+            "returns, and point-in-time control panels."
+        )
+    except Exception as exc:
+        st.error(f"Could not evaluate uploaded panels: {exc}")
+        st.stop()
+else:
+    @st.cache_data(show_spinner=False)
+    def run_calibration(assets: int, years: int, cost_bps: int, quantile: float, seed: int):
+        daily = generate_daily_returns(
+            n_assets=assets, n_days=252 * years, seed=seed
+        )
+        synthetic_prices = to_monthly_prices(daily)
+        results = evaluate_h01_momentum(
+            synthetic_prices, min_assets=max(10, assets // 4),
+            cost_bps=cost_bps, quantile=quantile,
+            bootstrap_repetitions=1000, seed=seed,
+        )
+        return (synthetic_prices,) + results
+
+    prices, summary, diagnostics, quantiles, portfolio = run_calibration(
+        assets, years, cost_bps, quantile, int(seed)
+    )
+    empirical = False
+    st.warning(
+        "Synthetic calibration only. The generated universe has no calibrated "
+        "momentum premium. These outputs validate timing, inference, and portfolio "
+        "plumbing; they are not empirical evidence. Upload real panels to run the "
+        "neutralisation and empirical workflow."
+    )
 
 usable = diagnostics["rank_ic"].dropna()
 net = portfolio["net_return"].dropna()
@@ -128,9 +173,8 @@ st.markdown(
     - **Rank IC** measures cross-sectional ordering, not portfolio profitability.
     - **HAC inference** allows serial dependence in monthly IC; the block-bootstrap
       interval is a complementary dependence-aware uncertainty check.
-    - **Neutralised ICs** are available when true point-in-time size and industry
-      panels are supplied to the research engine. They are not inferred from
-      synthetic labels.
+    - **Size/industry-neutral ICs** are reported only when matching point-in-time
+      control panels are uploaded.
     - **Q5−Q1** tests monotonicity; the long–short portfolio additionally exposes
       turnover and a transparent proportional cost assumption.
     - This is not yet a capacity or execution model: borrow fees, financing,
