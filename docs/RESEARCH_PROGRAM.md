@@ -295,3 +295,14 @@ so H18 remains insufficient there; synthetic results validate code only.
 Sharadar's public test key coverage remains limited, and its volume fields must
 be present in the provider response for H16/H17 to run.
 
+
+
+### Phase G — Signal robustness and cross-sectional structure (H19–H21)
+
+H19–H21 examine whether momentum results are robust to factor crowding, industry composition, and firm size. The evaluator uses point-in-time aligned factor, market-cap, industry, and forward-return panels. Missing metadata is left missing rather than inferred.
+
+- **H19 — Crowding and momentum decay:** computes mean absolute cross-factor correlation at each formation date and regresses current momentum rank IC on the *prior month's* crowding measure with HAC standard errors. A negative slope is consistent with crowded factor environments preceding weaker momentum efficacy. This is predictive, not causal.
+- **H20 — Industry-relative momentum:** subtracts each industry's contemporaneous cross-sectional median momentum score, retaining industries with at least two observed constituents. It compares industry-relative and absolute momentum rank IC on identical asset-date observations. The effect is relative minus absolute rank IC; it is not a sector-neutral portfolio return or a transaction-cost-adjusted strategy.
+- **H21 — Size-segment robustness:** estimates momentum rank IC separately in small-, mid-, and large-cap terciles formed from point-in-time market capitalisation. Each tercile has its own monthly IC series and HAC mean test. These are separate tests, not a formal test that segment effects differ from one another.
+
+The five inferential rows (H19, H20, and the three H21 size segments) receive one Benjamini–Hochberg adjustment as a single predeclared family. At least 24 usable months are required for a supported/not-supported classification. Missing industry or market-cap panels produce insufficient evidence for the corresponding tests. SEC-derived industry and market-cap coverage depends on issuer metadata and filing availability; the current Sharadar adapter does not supply a complete SIC industry panel, so H20 can remain unavailable in Sharadar mode. Synthetic data validates software behavior only.
