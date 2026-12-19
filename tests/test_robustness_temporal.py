@@ -58,7 +58,7 @@ def test_missing_returns_remain_missing_and_do_not_get_imputed():
     _, signal, prices = _panels()
     prices.iloc[-20:, :5] = np.nan
     summary, diagnostics = evaluate_temporal_stability(signal, prices)
-    assert diagnostics.iloc[-1, -1] != 0.0 or pd.isna(diagnostics.iloc[-1, -1])
+    assert pd.isna(diagnostics["momentum_rank_ic_6m"].iloc[-1])
     assert summary.loc["H24-6M", "Months"] < summary.loc["H24-1M", "Months"]
 
 
@@ -70,3 +70,39 @@ def test_invalid_axes_and_horizon_configuration_raise():
         evaluate_temporal_stability(signal, prices, horizons=(1, 2, 6))
     with pytest.raises(ValueError, match="fdr_q"):
         evaluate_temporal_stability(signal, prices, fdr_q=0)
+
+
+def test_declining_signal_quality_produces_negative_h22_trend():
+    rng = np.random.default_rng(8)
+    dates = pd.date_range("2000-01-31", periods=120, freq="ME")
+    assets = [f"D{i:03d}" for i in range(80)]
+    signal_values = rng.normal(size=(len(dates), len(assets)))
+    signal = pd.DataFrame(signal_values, index=dates, columns=assets)
+    strength = np.linspace(0.08, 0.001, len(dates))[:, None]
+    returns = strength * signal_values + rng.normal(
+        scale=0.008, size=signal_values.shape
+    )
+    prices = pd.DataFrame(
+        100.0 * np.cumprod(1.0 + returns, axis=0),
+        index=dates, columns=assets,
+    )
+    summary, _ = evaluate_temporal_stability(signal, prices)
+    assert summary.loc["H22", "Effect"] < 0
+
+
+def test_predeclared_midpoint_shift_detects_direction_of_level_change():
+    rng = np.random.default_rng(9)
+    dates = pd.date_range("2000-01-31", periods=120, freq="ME")
+    assets = [f"B{i:03d}" for i in range(80)]
+    signal_values = rng.normal(size=(len(dates), len(assets)))
+    signal = pd.DataFrame(signal_values, index=dates, columns=assets)
+    strength = np.r_[np.full(60, 0.06), np.full(60, -0.03)][:, None]
+    returns = strength * signal_values + rng.normal(
+        scale=0.008, size=signal_values.shape
+    )
+    prices = pd.DataFrame(
+        100.0 * np.cumprod(1.0 + returns, axis=0),
+        index=dates, columns=assets,
+    )
+    summary, _ = evaluate_temporal_stability(signal, prices)
+    assert summary.loc["H23", "Effect"] < 0
