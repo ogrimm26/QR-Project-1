@@ -32,7 +32,7 @@ def test_h04_long_short_weights_are_dollar_neutral_and_costs_reduce_returns():
 
 def test_h04_reports_neutralisation_and_quintile_diagnostics():
     p,f=_fixture(); s,d,q,port,signals=evaluate_h04_value(p,f,bootstrap_repetitions=100)
-    assert {"Size-neutral","Industry-neutral","Profitability-neutral","Investment-neutral","Leverage-neutral"}<=set(s.index)
+    assert {"Size-neutral","Industry-neutral","Profitability-neutral","Investment-neutral","Leverage-neutral","Momentum-neutral","Reversal-neutral"}<=set(s.index)
     assert {"Q1 low B/M","Q5 high B/M"}<=set(q.columns)
     assert {"eligible_assets","median_book_to_market","rank_ic","q5_minus_q1"}<=set(d.columns)
     assert {"gross_return","net_return","turnover","wealth"}<=set(port.columns)
