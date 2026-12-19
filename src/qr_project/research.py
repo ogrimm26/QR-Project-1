@@ -53,7 +53,7 @@ def quantile_portfolio_returns(
         pair = pd.concat([
             signal.loc[date].rename("signal"),
             realised_returns.loc[date].rename("return"),
-        ], axis=1).dropna()
+        ], axis=1).replace([np.inf, -np.inf], np.nan).dropna()
         if len(pair) < n_quantiles:
             continue
         ranks = pair["signal"].rank(method="first")
