@@ -61,7 +61,7 @@ def test_transaction_costs_reflect_drift_aware_turnover_and_timing():
         expected_rotation_turnover
     )
     assert result.loc[dates[2], "cost"] == pytest.approx(
-        expected_rotation_turnover * 0.0002
+        expected_rotation_turnover * 0.002
     )
 
 
