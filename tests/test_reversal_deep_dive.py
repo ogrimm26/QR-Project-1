@@ -129,6 +129,30 @@ def test_h02_daily_split_separates_prior_month_from_final_five_sessions():
     assert diagnostics["final_5d_rank_ic"].notna().sum() > 20
 
 
+def test_h02_midquote_series_provides_a_separate_microstructure_check():
+    rng = np.random.default_rng(21)
+    dates = pd.bdate_range("2016-01-01", periods=252 * 3)
+    assets = [f"A{i:03d}" for i in range(30)]
+    mid_returns = rng.normal(0.0002, 0.012, size=(len(dates), len(assets)))
+    midquotes = pd.DataFrame(
+        100 * np.cumprod(1 + mid_returns, axis=0),
+        index=dates, columns=assets,
+    )
+    # Simulate transaction-close bounce around the underlying midpoint.
+    bounce = np.where(np.arange(len(dates))[:, None] % 2 == 0, 1.001, 0.999)
+    close_prices = midquotes * bounce
+    monthly_prices = close_prices.groupby(close_prices.index.to_period("M")).last()
+    monthly_prices.index = pd.date_range(
+        "2016-01-31", periods=len(monthly_prices), freq="ME"
+    )
+    _, diagnostics, _, _ = evaluate_h02_reversal(
+        monthly_prices, daily_midquotes=midquotes,
+        min_assets=8, bootstrap_repetitions=100,
+    )
+    assert "midquote_rank_ic" in diagnostics
+    assert diagnostics["midquote_rank_ic"].notna().sum() > 20
+
+
 def test_h02_rejects_daily_observations_after_formation_date():
     rng = np.random.default_rng(19)
     dates = pd.bdate_range("2017-01-01", periods=252 * 3)
