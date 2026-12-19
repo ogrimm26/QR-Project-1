@@ -9,16 +9,16 @@ Does medium-term stock-return continuation predict the next month's cross-sectio
 At formation month t:
 
 \[
-MOM_{i,t}^{12-1}=\frac{P_{i,t-2}}{P_{i,t-13}}-1.
+MOM_{i,t}^{12-1}=\frac{P_{i,t-1}}{P_{i,t-13}}-1.
 \]
 
-The numerator ends at t−2, so month t−1 is excluded. The target is:
+The numerator ends at t−1, so the latest completed month t is excluded. The target is:
 
 \[
 R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
 \]
 
-This project uses month-end observations. The formation signal is known at t and is evaluated against the subsequent holding-period return. The prior implementation used P[t−1]/P[t−13], which included the latest completed month; that was a 12-month trailing return, not the conventional skipped-month 12–1 signal. The source implementation, multifactor characteristics, tests, and public definitions have been corrected together. H01's main-suite rank IC now uses the raw momentum return rather than the clipped cross-sectional z-score; clipping can create tied ranks at the tails. The standardised panel remains available to multivariate prediction models.
+This project uses month-end observations. The formation signal is known at t and is evaluated against the subsequent holding-period return. A prior revision incorrectly moved the numerator back to t−2. Under this repository's convention, row t is the month-end formation date and the target is P[t+1]/P[t]. Therefore P[t−1]/P[t−13] is the correct 12-month signal that skips the latest completed month t. The factor constructor, multifactor features, main hypothesis suite, tests, and public definitions have been aligned to this timing. H01's main-suite rank IC now uses the raw momentum return rather than the clipped cross-sectional z-score; clipping can create tied ranks at the tails. The standardised panel remains available to multivariate prediction models.
 
 ## Economic mechanism
 
