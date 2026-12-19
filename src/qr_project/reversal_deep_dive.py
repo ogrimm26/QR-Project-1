@@ -76,6 +76,37 @@ def _daily_reversal_components(
     return pre_final_week, final_week
 
 
+def _monthly_midquote_panel(
+    daily_midquotes: pd.DataFrame,
+    formation_dates: pd.DatetimeIndex,
+    assets: pd.Index,
+) -> pd.DataFrame:
+    """Aggregate daily closing midquotes to month-end formation observations."""
+    if daily_midquotes.empty or not isinstance(daily_midquotes.index, pd.DatetimeIndex):
+        raise ValueError("daily_midquotes must be a non-empty panel with a DatetimeIndex")
+    if not daily_midquotes.index.is_monotonic_increasing or daily_midquotes.index.has_duplicates:
+        raise ValueError("daily midquote dates must be sorted and unique")
+    if not daily_midquotes.columns.equals(assets):
+        raise ValueError("daily_midquotes must have the same asset columns as prices")
+    if (daily_midquotes.notna() & daily_midquotes.le(0)).any().any():
+        raise ValueError("observed daily midquotes must be strictly positive")
+
+    periods = daily_midquotes.index.to_period("M")
+    monthly = daily_midquotes.groupby(periods).last()
+    last_dates = pd.Series(
+        daily_midquotes.index, index=periods
+    ).groupby(level=0).last()
+    formation_periods = formation_dates.to_period("M")
+    for i, period in enumerate(formation_periods):
+        if period in last_dates.index and last_dates.loc[period] > formation_dates[i]:
+            raise ValueError(
+                "formation date precedes daily midquote observations in that month"
+            )
+    aligned = monthly.reindex(formation_periods)
+    aligned.index = formation_dates
+    return aligned
+
+
 def _portfolio_diagnostics(
     signal: pd.DataFrame,
     forward: pd.DataFrame,
@@ -110,6 +141,8 @@ def evaluate_h02_reversal(
     industries: pd.DataFrame | None = None,
     dollar_volume: pd.DataFrame | None = None,
     daily_prices: pd.DataFrame | None = None,
+    daily_midquotes: pd.DataFrame | None = None,
+    daily_midquotes: pd.DataFrame | None = None,
     min_assets: int = 10,
     quantile: float = 0.20,
     cost_bps: float = 10.0,
@@ -208,6 +241,17 @@ def evaluate_h02_reversal(
             ))
         diagnostics["low_liquidity_rank_ic"] = low_values
         diagnostics["high_liquidity_rank_ic"] = high_values
+
+    if daily_midquotes is not None:
+        midquote_monthly = _monthly_midquote_panel(
+            daily_midquotes, prices.index, prices.columns
+        )
+        midquote_signal = -(midquote_monthly.div(midquote_monthly.shift(1)).sub(1.0))
+        midquote_forward = midquote_monthly.shift(-1).div(midquote_monthly).sub(1.0)
+        diagnostics["midquote_rank_ic"] = [
+            _rank_ic(midquote_signal.loc[d], midquote_forward.loc[d], min_assets)
+            for d in prices.index
+        ]
 
     if daily_prices is not None:
         if not daily_prices.index.is_monotonic_increasing or daily_prices.index.has_duplicates:
