@@ -328,3 +328,10 @@ This phase asks whether a factor's historical predictive efficacy contains infor
 - **H30 — Forecast value:** compare an expanding-window AR(1) forecast of next month's rank IC with an expanding historical-mean benchmark. Report the out-of-sample R-squared and HAC inference on the benchmark-minus-model squared-error differential.
 
 Forecasts are made before the target month's forward returns are observed. Missing IC months remain missing and are never compressed into adjacent observations when constructing AR(1) pairs. H28–H30 share one Benjamini–Hochberg family. The suite reports forecast skill, not a security-selection strategy; a forecast of aggregate IC does not by itself establish tradable timing value. Synthetic calibration is software validation only.
+
+
+### Phase J — Short-term reversal research deep dive (H02)
+
+H02 has a dedicated study of the negative prior-calendar-month return, measured from month-end t−2 to t−1 and evaluated against t to t+1. The main-suite rank IC uses the raw return signal rather than a clipped z-score. The deep-dive page adds dependence-aware inference, winsorisation and second-lag diagnostics, point-in-time size/industry neutralisation, dollar-volume terciles, and a daily-price split between the earlier prior-month return and its final five trading sessions. It reports turnover and proportional costs for a dollar-neutral loser-minus-winner portfolio.
+
+The final-five-session comparison is a microstructure warning diagnostic, not a bid–ask-bounce identification test. Quote midpoints, trade direction, or intraday data are needed to identify bid–ask bounce directly. The primary H02 test remains the sole confirmatory statistic within the deep-dive page; sensitivity variants are not separate discoveries. Family-level inference continues to use the BH-adjusted H02 q-value from the predeclared H01–H15 family. Synthetic calibration is software validation only.
