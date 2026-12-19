@@ -25,6 +25,7 @@ from qr_project.multifactor import (
 from qr_project.network import build_network_characteristics
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
+from qr_project.robustness import evaluate_robustness_hypotheses
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
@@ -313,6 +314,10 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
             capital=10_000_000.0, participation_rate=0.05,
             trading_days=21, cost_bps=cost_bps, quantile=quantile,
         )
+    )
+    robustness_summary, robustness_diagnostics = evaluate_robustness_hypotheses(
+        hypothesis_signals, realised, market_cap_panel, industry_panel,
+        min_months=24, min_assets=5, min_industry_assets=2, fdr_q=0.10,
     )
     hypothesis_portfolios = {}
     for code, label, signal_key, expected_sign, _ in SIGNAL_SPECS:
@@ -1020,6 +1025,59 @@ with tab_hypothesis:
         "Download H16–H18 diagnostics",
         data=market_friction_panel.to_csv().encode("utf-8"),
         file_name="market_friction_hypotheses_H16_H18.csv",
+        mime="text/csv",
+    )
+
+    st.divider()
+    st.subheader("Signal robustness · H19–H21")
+    st.caption(
+        "H19 tests whether prior-month factor crowding predicts current momentum IC. "
+        "H20 compares industry-median-relative and absolute momentum on a common sample. "
+        "H21 reports momentum IC in point-in-time market-cap terciles. All five "
+        "inferential rows share one Benjamini–Hochberg correction. Missing industry "
+        "or market-cap metadata is not imputed."
+    )
+    st.dataframe(
+        robustness_summary.style.format({
+            "Effect": "{:.3f}", "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}", "q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    robustness_left, robustness_right = st.columns(2)
+    with robustness_left:
+        fig = px.line(
+            robustness_diagnostics[
+                ["factor_crowding", "lagged_factor_crowding"]
+            ],
+            title="H19 · Factor crowding and its one-month lag",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+    with robustness_right:
+        fig = px.line(
+            robustness_diagnostics[
+                ["absolute_momentum_rank_ic", "industry_relative_momentum_rank_ic"]
+            ],
+            title="H20 · Absolute versus industry-relative momentum IC",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        st.plotly_chart(fig, use_container_width=True)
+    size_columns = [
+        "small_size_momentum_rank_ic",
+        "mid_size_momentum_rank_ic",
+        "large_size_momentum_rank_ic",
+    ]
+    fig = px.line(
+        robustness_diagnostics[size_columns],
+        title="H21 · Momentum rank IC by market-cap tercile",
+    )
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(yaxis_title="Spearman rank IC")
+    st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download H19–H21 robustness diagnostics",
+        data=robustness_summary.join(robustness_diagnostics).to_csv().encode("utf-8"),
+        file_name="signal_robustness_hypotheses_H19_H21.csv",
         mime="text/csv",
     )
 
