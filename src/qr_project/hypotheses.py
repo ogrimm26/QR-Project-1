@@ -146,7 +146,6 @@ def build_hypothesis_features(
     returns: pd.DataFrame,
     standardized: dict[str, pd.DataFrame],
     filings: pd.DataFrame,
-    raw_characteristics: dict[str, pd.DataFrame] | None = None,
 ) -> tuple[dict[str, pd.DataFrame], pd.Series, pd.DataFrame]:
     """Build the predeclared signal panels and lagged market-volatility regime.
 
@@ -177,15 +176,9 @@ def build_hypothesis_features(
             "peer_momentum", "network_in_strength",
         )
     }
-    # Rank IC should use the raw momentum return. Cross-sectional z-scoring is
-    # monotone only before clipping; clipping can create ties and distort ranks.
-    if raw_characteristics is not None:
-        raw_momentum = raw_characteristics.get("momentum_12_1")
-        if raw_momentum is None:
-            raise ValueError("raw_characteristics missing momentum_12_1")
-        if not raw_momentum.index.equals(prices.index) or not raw_momentum.columns.equals(prices.columns):
-            raise ValueError("raw momentum characteristic must have the same axes as prices")
-        signals["momentum_12_1"] = raw_momentum.copy()
+    # Compute the canonical raw signal directly from prices. The standardised
+    # model feature is clipped and can create ties, which distorts rank IC.
+    signals["momentum_12_1"] = prices.shift(2).div(prices.shift(13)).sub(1.0)
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
@@ -441,12 +434,10 @@ def run_hypothesis_suite(
     *,
     min_months: int = 24,
     fdr_q: float = 0.10,
-    raw_characteristics: dict[str, pd.DataFrame] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     """Build features and evaluate the complete 15-hypothesis research suite."""
     signals, high_volatility, filing_panels = build_hypothesis_features(
         prices, returns, standardized, filings,
-        raw_characteristics=raw_characteristics,
     )
     summary, ic, regimes = evaluate_hypothesis_suite(
         signals, realised_returns, high_volatility,
