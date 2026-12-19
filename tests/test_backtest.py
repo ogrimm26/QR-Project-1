@@ -234,3 +234,26 @@ def test_long_short_turnover_uses_drifted_pretrade_weights():
         abs(1.0 - 1.10 / 1.14) + abs(-1.0 - (-0.95 / 1.14))
     )
     assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
+
+
+
+def test_backtest_rejects_infinite_target_weights():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame({"A": [float("inf"), 1.0]}, index=dates)
+    returns = pd.DataFrame({"A": [0.0, 0.0]}, index=dates)
+
+    with pytest.raises(ValueError, match="weights must not contain infinite"):
+        backtest(returns, weights)
+
+
+def test_equal_weight_benchmark_excludes_infinite_returns():
+    dates = pd.date_range("2020-01-31", periods=1, freq="ME")
+    returns = pd.DataFrame(
+        {"A": [0.1], "B": [float("inf")], "C": [0.2]}, index=dates
+    )
+
+    weights = equal_weight_benchmark(returns)
+
+    assert weights.loc[dates[0], "A"] == pytest.approx(0.5)
+    assert weights.loc[dates[0], "B"] == 0.0
+    assert weights.loc[dates[0], "C"] == pytest.approx(0.5)
