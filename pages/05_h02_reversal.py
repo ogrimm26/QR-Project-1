@@ -31,6 +31,7 @@ st.markdown(
 )
 price_file = st.file_uploader("Monthly adjusted prices CSV", type=["csv"], key="h02_prices")
 daily_file = st.file_uploader("Daily adjusted prices CSV (optional)", type=["csv"], key="h02_daily")
+midquote_file = st.file_uploader("Daily closing midquote prices CSV (optional)", type=["csv"], key="h02_midquotes")
 cap_file = st.file_uploader("Point-in-time market capitalisation CSV (optional)", type=["csv"], key="h02_cap")
 industry_file = st.file_uploader("Point-in-time industry labels CSV (optional)", type=["csv"], key="h02_industry")
 volume_file = st.file_uploader("Point-in-time dollar volume CSV (optional)", type=["csv"], key="h02_volume")
@@ -54,12 +55,14 @@ if price_file is not None:
     try:
         prices = read_panel(price_file, numeric=True)
         daily_prices = read_panel(daily_file, numeric=True) if daily_file is not None else None
+        daily_midquotes = read_panel(midquote_file, numeric=True) if midquote_file is not None else None
         market_cap = read_panel(cap_file, numeric=True) if cap_file is not None else None
         industries = read_panel(industry_file, numeric=False) if industry_file is not None else None
         dollar_volume = read_panel(volume_file, numeric=True) if volume_file is not None else None
         summary, diagnostics, quantiles, portfolio = evaluate_h02_reversal(
-            prices, daily_prices=daily_prices, market_cap=market_cap,
-            industries=industries, dollar_volume=dollar_volume,
+            prices, daily_prices=daily_prices, daily_midquotes=daily_midquotes,
+            market_cap=market_cap, industries=industries,
+            dollar_volume=dollar_volume,
             min_assets=max(10, min(30, prices.shape[1] // 4)),
             cost_bps=cost_bps, quantile=quantile,
         )
@@ -153,6 +156,23 @@ with right:
     fig = px.line(
         diagnostics[columns].rolling(12, min_periods=6).mean(),
         title="Current-month reversal versus stale-signal diagnostic",
+        labels={"value": "Rank IC", "index": "Formation month"},
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+if "midquote_rank_ic" in diagnostics:
+    st.subheader("Trade-close versus midquote reversal")
+    st.markdown(
+        "The midquote series is a daily closing bid–ask midpoint. Its monthly "
+        "reversal signal and forward return are both computed from midquotes. "
+        "If close-price reversal is strong but midquote reversal is weak, that "
+        "is consistent with transaction-price bounce. This comparison requires "
+        "reliable, synchronised closing quotes and consistent corporate-action "
+        "adjustments."
+    )
+    fig = px.line(
+        diagnostics[["rank_ic", "midquote_rank_ic"]].rolling(12, min_periods=6).mean(),
+        title="Rolling rank IC: adjusted closes versus closing midquotes",
         labels={"value": "Rank IC", "index": "Formation month"},
     )
     st.plotly_chart(fig, use_container_width=True)
