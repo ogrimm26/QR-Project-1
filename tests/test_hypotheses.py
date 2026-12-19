@@ -71,6 +71,29 @@ def test_suite_contains_fifteen_predeclared_hypotheses():
     assert [x[0] for x in SIGNAL_SPECS] == [f"H{i:02d}" for i in range(1, 15)]
 
 
+def test_h01_uses_raw_unclipped_momentum_for_rank_ic():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(19)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.02, (36, 10)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates, assets)
+    standardized["momentum_12_1"] = pd.DataFrame(
+        3.0, index=dates, columns=assets
+    )
+    raw_momentum = pd.DataFrame(
+        np.tile(np.arange(10.0), (36, 1)), index=dates, columns=assets
+    )
+    signals, _, _ = build_hypothesis_features(
+        prices, returns, standardized, _filings(assets, dates),
+        raw_characteristics={"momentum_12_1": raw_momentum},
+    )
+    pd.testing.assert_frame_equal(signals["momentum_12_1"], raw_momentum)
+
+
 def test_hypothesis_features_preserve_point_in_time_filing_revisions():
     dates = pd.date_range("2021-01-31", periods=36, freq="ME")
     assets = [f"A{i}" for i in range(10)]
