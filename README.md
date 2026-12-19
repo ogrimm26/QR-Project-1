@@ -113,7 +113,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 
 ## Statistical definitions
 
-- **12–1 momentum:** at formation row t, use P[t−2] / P[t−13] − 1. This uses the prior 12-month formation window while skipping the most recently completed month t−1; the signal is applied to the return from t to t+1.
+- **12–1 momentum:** at month-end formation row t, use P[t−1] / P[t−13] − 1. This uses the 12-month return ending at t−1 and skips the latest completed month t; the signal predicts the return from t to t+1.
 - **Point-in-time filing:** each fiscal-period observation is represented by its latest vintage with `available_date` no later than the formation date. A later revision can affect future signals, never earlier ones.
 - **Fundamental characteristics:** book-to-market = book equity / market capitalisation; gross profitability = gross profit / total assets; asset growth = negative year-over-year total-asset growth; ROA = operating income / total assets; leverage = negative total debt / total assets.
 - **Fama–MacBeth:** estimate cross-sectional OLS slopes separately for each training month, then average those slopes over the rolling training window to forecast the next cross section.
