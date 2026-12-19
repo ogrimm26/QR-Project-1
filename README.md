@@ -72,7 +72,7 @@ The dashboard includes a predeclared suite of **15 empirical hypotheses** spanni
 
 The suite reports monthly rank ICs, Newey–West HAC statistics, raw p-values, Benjamini–Hochberg adjusted q-values, observation counts, and an evidence classification. H01–H14 also have dollar-neutral 100% long / 100% short portfolios with lagged holdings, turnover, and proportional transaction costs; short-borrow fees, financing, market impact and capacity remain outside the model. The false-discovery-rate screening threshold is a BH-adjusted q-value of 10%, with at least 24 usable months required for a "Supported" or "Not supported" classification. A factor-crowding diagnostic is also displayed.
 
-See [docs/HYPOTHESIS_CATALOG.md](docs/HYPOTHESIS_CATALOG.md) for operational definitions, nulls/competing explanations, recent research references, and limitations. Synthetic mode validates the research code but cannot establish real-world asset-pricing effects. Filing revision surprise is computed from successive vintages of the same fiscal-period ROA; it is not a consensus earnings surprise.
+See [docs/HYPOTHESIS_CATALOG.md](docs/HYPOTHESIS_CATALOG.md) for operational definitions, nulls/competing explanations, recent research references, and limitations. H01 now has a dedicated [12–1 momentum deep dive](docs/H01_MOMENTUM_DEEP_DIVE.md) and dashboard page covering exact timing, neutralisation, dependence-aware inference, quantile monotonicity, turnover, and costs. Synthetic mode validates the research code but cannot establish real-world asset-pricing effects. Filing revision surprise is computed from successive vintages of the same fiscal-period ROA; it is not a consensus earnings surprise.
 
 ## Research programme
 
