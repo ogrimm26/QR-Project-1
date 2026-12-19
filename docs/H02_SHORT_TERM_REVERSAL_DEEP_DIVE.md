@@ -75,9 +75,9 @@ Within each formation month, residualise both the reversal score and next-month 
 
 ### 4. Liquidity concentration
 
-Using point-in-time monthly dollar volume, form low-, middle-, and high-liquidity terciles using information available by formation date t. Compare the reversal rank IC in the low- and high-dollar-volume groups. A stronger effect in low-volume securities is consistent with liquidity-related mechanisms, but it is also consistent with greater microstructure noise and wider trading costs.
+Using point-in-time monthly dollar volume, form low-, middle-, and high-liquidity terciles from the trailing three-month average ending at t−1. This deliberately excludes formation-month volume, which may itself react to the return being tested. Compare the reversal rank IC in the low- and high-dollar-volume groups. A stronger effect in low-volume securities is consistent with liquidity-related mechanisms, but it is also consistent with greater microstructure noise and wider trading costs.
 
-This is not a bid–ask spread measure. Dollar volume is an imperfect liquidity proxy.
+This is not a bid–ask spread measure. Dollar volume is an imperfect liquidity proxy; the three-month lag reduces simultaneity but does not remove all endogeneity or measurement error.
 
 ### 5. Within-month daily decomposition
 
