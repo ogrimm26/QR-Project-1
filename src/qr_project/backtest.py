@@ -1,5 +1,6 @@
 """Portfolio construction and cost-aware monthly backtest."""
 
+import numpy as np
 import pandas as pd
 
 
@@ -87,7 +88,7 @@ def backtest(
     total = target.sum(axis=1).replace(0.0, float("nan"))
     target = target.div(total, axis=0).fillna(0.0)
     held = target.shift(1).fillna(0.0)
-    missing_held_returns = held.gt(0.0) & ~returns.applymap(pd.notna)
+    missing_held_returns = held.gt(0.0) & ~np.isfinite(returns)
     if missing_held_returns.any().any():
         date, asset = missing_held_returns.stack()[lambda x: x].index[0]
         raise ValueError(
