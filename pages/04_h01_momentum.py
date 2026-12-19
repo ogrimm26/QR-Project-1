@@ -120,6 +120,8 @@ with right:
     )
     st.plotly_chart(fig, use_container_width=True)
 
+st.caption("The isolated H01 p-values are nominal diagnostics. For family-level decisions, use the BH-adjusted H01 q-value in the main 15-hypothesis suite; do not select significant robustness variants after the fact.")
+
 st.subheader("Methodological interpretation")
 st.markdown(
     """
