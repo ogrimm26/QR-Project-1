@@ -228,6 +228,28 @@ def evaluate_h01_momentum(
             "Block-bootstrap 95% high": hi,
         })
 
+    # A chronological midpoint split is fixed by sample order, not selected
+    # after looking at the IC path. These rows are stability diagnostics.
+    midpoint = len(diagnostics) // 2
+    for label, sample in (
+        ("Rank IC First Half", diagnostics["rank_ic"].iloc[:midpoint]),
+        ("Rank IC Second Half", diagnostics["rank_ic"].iloc[midpoint:]),
+    ):
+        clean_sample = sample.dropna()
+        sample_test = (
+            _hac_mean_irregular(clean_sample)
+            if len(clean_sample) >= 5 else pd.Series(dtype=float)
+        )
+        rows.append({
+            "Metric": label,
+            "Mean": float(clean_sample.mean()) if len(clean_sample) else np.nan,
+            "HAC t-stat": float(sample_test.get("t_stat", np.nan)),
+            "p-value": float(sample_test.get("p_value", np.nan)),
+            "Months": int(len(clean_sample)),
+            "Block-bootstrap 95% low": np.nan,
+            "Block-bootstrap 95% high": np.nan,
+        })
+
     spread = quantiles["Q5_minus_Q1"].dropna()
     spread_test = _hac_mean_irregular(spread) if len(spread) >= 5 else pd.Series(dtype=float)
     rows.append({
