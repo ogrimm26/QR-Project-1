@@ -37,7 +37,9 @@ def test_h04_reports_neutralisation_and_quintile_diagnostics():
     assert {"eligible_assets","median_book_to_market","rank_ic","q5_minus_q1"}<=set(d.columns)
     assert {"gross_return","net_return","turnover","wealth"}<=set(port.columns)
     expected=build_pit_fundamental_characteristics(p,f)["book_to_market"]
-    expected["A24"]=np.nan  # SIC division 60 is excluded by the default universe rule.
+    # Financial SIC divisions 60–69 are excluded across every asset and date.
+    financial_assets=[f"A{i}" for i in range(p.shape[1]) if i % 5 == 4]
+    expected.loc[:,financial_assets]=np.nan
     pd.testing.assert_frame_equal(signals["Raw book-to-market"],expected)
 
 def test_h04_rejects_market_price_axis_mismatch():
