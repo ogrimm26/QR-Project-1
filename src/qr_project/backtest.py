@@ -55,6 +55,10 @@ def backtest(
     shifted one period so rebalance costs are charged alongside the returns
     earned by the newly formed holdings. Initial deployment is charged in
     the first holding period, not before those holdings earn returns.
+
+    Turnover compares adjacent target allocations; it does not mark holdings
+    to market between formation dates. It is therefore a transparent
+    approximation, not exact drift-adjusted traded notional.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
@@ -97,7 +101,9 @@ def long_short_weights(
     """Form a dollar-neutral, equal-weighted top-minus-bottom portfolio.
 
     Gross exposure is split equally between the long and short sleeves. The
-    default 2.0 therefore means +100% long and -100% short. Assets with missing
+    default 2.0 therefore means +100% long and -100% short. Backtest turnover
+    compares adjacent target allocations and does not include weight drift
+    between formations. Assets with missing
     signals or false eligibility are excluded; ties are resolved by column
     order for reproducibility. Dates with too few assets remain uninvested.
     """
