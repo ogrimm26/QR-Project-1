@@ -84,7 +84,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 
 1. Generate deterministic correlated daily returns for a synthetic equity universe.
 2. Convert daily returns into month-end price indices.
-3. Compute 12–1 momentum as P[t−1] / P[t−13] − 1 at formation row t, then apply the signal to the following month's return.
+3. Compute conventional 12–1 momentum as P[t−2] / P[t−13] − 1 at formation row t, omitting the most recently completed month, then apply the signal to the following month's return.
 4. Rank assets and form equal-weighted portfolios.
 5. Align the formation-date signal with the following month's realised return.
 6. Deduct proportional costs using one-way turnover.
@@ -111,7 +111,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 
 ## Statistical definitions
 
-- **12–1 momentum:** at formation row t, use P[t−1] / P[t−13] − 1: a 12-month cumulative return ending one month before the signal date. The backtest applies formation weights to the following month's return.
+- **12–1 momentum:** at formation row t, use P[t−2] / P[t−13] − 1. This uses the prior 12-month formation window while skipping the most recently completed month t−1; the signal is applied to the return from t to t+1.
 - **Point-in-time filing:** each fiscal-period observation is represented by its latest vintage with `available_date` no later than the formation date. A later revision can affect future signals, never earlier ones.
 - **Fundamental characteristics:** book-to-market = book equity / market capitalisation; gross profitability = gross profit / total assets; asset growth = negative year-over-year total-asset growth; ROA = operating income / total assets; leverage = negative total debt / total assets.
 - **Fama–MacBeth:** estimate cross-sectional OLS slopes separately for each training month, then average those slopes over the rolling training window to forecast the next cross section.
