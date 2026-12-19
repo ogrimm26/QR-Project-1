@@ -16,6 +16,7 @@ import statsmodels.api as sm
 from scipy.stats import norm
 
 from qr_project.research import information_coefficients
+from qr_project.fundamentals import build_pit_fundamental_characteristics
 
 
 SIGNAL_SPECS = [
@@ -146,6 +147,7 @@ def build_hypothesis_features(
     returns: pd.DataFrame,
     standardized: dict[str, pd.DataFrame],
     filings: pd.DataFrame,
+    market_prices: pd.DataFrame | None = None,
 ) -> tuple[dict[str, pd.DataFrame], pd.Series, pd.DataFrame]:
     """Build the predeclared signal panels and lagged market-volatility regime.
 
@@ -183,6 +185,16 @@ def build_hypothesis_features(
     signals["reversal_1m"] = -(prices.div(prices.shift(1)).sub(1.0))
     # H03 rank inference uses the raw, unclipped trailing volatility signal.
     signals["low_volatility"] = -returns.shift(1).rolling(12, min_periods=12).std(ddof=1)
+    # H04 uses raw point-in-time book-to-market, not clipped cross-sectional z-scores.
+    required_filing_fields = {
+        "asset", "fiscal_period_end", "available_date", "revision",
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    }
+    if required_filing_fields.issubset(filings.columns):
+        signals["book_to_market"] = build_pit_fundamental_characteristics(
+            prices, filings, market_prices=market_prices
+        )["book_to_market"]
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
@@ -438,10 +450,11 @@ def run_hypothesis_suite(
     *,
     min_months: int = 24,
     fdr_q: float = 0.10,
+    market_prices: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     """Build features and evaluate the complete 15-hypothesis research suite."""
     signals, high_volatility, filing_panels = build_hypothesis_features(
-        prices, returns, standardized, filings,
+        prices, returns, standardized, filings, market_prices=market_prices,
     )
     summary, ic, regimes = evaluate_hypothesis_suite(
         signals, realised_returns, high_volatility,
