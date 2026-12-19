@@ -50,6 +50,10 @@ def generate_synthetic_filings(
     operating_margins = rng.uniform(0.04, 0.24, len(assets))
     leverage_ratios = rng.uniform(0.10, 0.65, len(assets))
     equity_ratios = rng.uniform(0.25, 0.75, len(assets))
+    sic_codes = rng.choice(
+        [2834, 3571, 3663, 4512, 4813, 6021, 6311, 7372, 8011, 5812],
+        size=len(assets),
+    )
 
     rows: list[dict] = []
     for quarter_number, period_end in enumerate(quarter_prices.index):
@@ -81,6 +85,7 @@ def generate_synthetic_filings(
                 "fiscal_period_end": period_end,
                 "available_date": available,
                 "revision": 0,
+                "sic": int(sic_codes[j]),
                 **values,
             })
 
@@ -100,6 +105,7 @@ def generate_synthetic_filings(
                     "fiscal_period_end": period_end,
                     "available_date": revision_date,
                     "revision": 1,
+                    "sic": int(sic_codes[j]),
                     **revised,
                 })
 
@@ -241,3 +247,50 @@ def build_pit_fundamental_characteristics(
                     )
 
     return output
+
+
+
+def build_pit_neutralization_panels(
+    prices: pd.DataFrame,
+    filings: pd.DataFrame,
+    market_prices: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Build point-in-time market-cap and SIC-industry panels.
+
+    Shares and SIC are taken from the latest filing vintage publicly available
+    at each formation date. Market capitalisation uses the contemporaneous
+    unadjusted market price supplied by the caller. Missing SIC is retained as
+    missing; provider categories are never substituted for industry codes.
+    """
+    if prices.empty or not prices.index.is_monotonic_increasing:
+        raise ValueError("prices must have a non-empty increasing date index")
+    clean = validate_filings(filings)
+    market_prices = prices if market_prices is None else market_prices
+    if not market_prices.index.equals(prices.index) or not market_prices.columns.equals(prices.columns):
+        raise ValueError("market_prices must have the same axes as prices")
+
+    market_cap = pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
+    industry = pd.DataFrame(pd.NA, index=prices.index, columns=prices.columns, dtype="string")
+    for date in prices.index:
+        known = _latest_known_vintages(clean, date)
+        if known.empty:
+            continue
+        latest_by_asset = known.sort_values("fiscal_period_end").drop_duplicates(
+            "asset", keep="last"
+        ).set_index("asset")
+        for asset in prices.columns:
+            if asset not in latest_by_asset.index:
+                continue
+            latest = latest_by_asset.loc[asset]
+            shares = pd.to_numeric(latest["shares_outstanding"], errors="coerce")
+            price = pd.to_numeric(market_prices.loc[date, asset], errors="coerce")
+            if pd.notna(shares) and shares > 0 and pd.notna(price) and price > 0:
+                market_cap.loc[date, asset] = float(shares * price)
+            sic = latest.get("sic", np.nan)
+            if pd.notna(sic):
+                try:
+                    code = str(int(float(sic))).zfill(4)
+                    industry.loc[date, asset] = code[:2]
+                except (TypeError, ValueError, OverflowError):
+                    continue
+    return market_cap, industry
