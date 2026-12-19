@@ -185,7 +185,7 @@ def build_hypothesis_features(
     signals["reversal_1m"] = -(prices.div(prices.shift(1)).sub(1.0))
     # H03 rank inference uses the raw, unclipped trailing volatility signal.
     signals["low_volatility"] = -returns.shift(1).rolling(12, min_periods=12).std(ddof=1)
-    # H04 uses raw point-in-time book-to-market, not clipped cross-sectional z-scores.
+    # H04/H05 use raw point-in-time accounting ratios for rank inference.
     required_filing_fields = {
         "asset", "fiscal_period_end", "available_date", "revision",
         "book_equity", "total_assets", "revenue", "gross_profit",
@@ -195,6 +195,10 @@ def build_hypothesis_features(
         signals["book_to_market"] = build_pit_fundamental_characteristics(
             prices, filings, market_prices=market_prices
         )["book_to_market"]
+        # H05 gross profitability is raw gross profit / total assets.
+        signals["gross_profitability"] = build_pit_fundamental_characteristics(
+            prices, filings, market_prices=market_prices
+        )["gross_profitability"]
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
