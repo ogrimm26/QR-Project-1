@@ -25,7 +25,8 @@ from qr_project.multifactor import (
 from qr_project.network import build_network_characteristics
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
-    build_pit_fundamental_characteristics, build_pit_neutralization_panels,\n    generate_synthetic_filings,
+    build_pit_fundamental_characteristics, build_pit_neutralization_panels,
+    generate_synthetic_filings,
 )
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
@@ -851,9 +852,12 @@ with tab_hypothesis:
 
     st.subheader("Research connections")
     st.markdown(
-        "- **Supply-chain information diffusion:** [Duan & Larkin (2025)](https://doi.org/10.1016/j.jempfin.2025.101581) and [Yu, Hu & Zhong (2024)](https://doi.org/10.1016/j.irfa.2024.103223).\\n"
-        "- **Text-derived firm relationships:** [Zhang et al. (2026)](https://doi.org/10.1016/j.bar.2024.101446) and [Jin (2024)](https://doi.org/10.1016/j.jcorpfin.2023.102525).\\n"
-        "- **Disclosure timing and information quality:** [Brooks et al. (2024)](https://doi.org/10.1002/jcaf.22665) and [Siano (2025)](https://doi.org/10.1287/mnsc.2024.05417).\\n"
+        "- **Supply-chain information diffusion:** [Duan & Larkin (2025)](https://doi.org/10.1016/j.jempfin.2025.101581) and [Yu, Hu & Zhong (2024)](https://doi.org/10.1016/j.irfa.2024.103223).\
+"
+        "- **Text-derived firm relationships:** [Zhang et al. (2026)](https://doi.org/10.1016/j.bar.2024.101446) and [Jin (2024)](https://doi.org/10.1016/j.jcorpfin.2023.102525).\
+"
+        "- **Disclosure timing and information quality:** [Brooks et al. (2024)](https://doi.org/10.1002/jcaf.22665) and [Siano (2025)](https://doi.org/10.1287/mnsc.2024.05417).\
+"
         "- **Factor timing after costs:** [Schwarz (2025)](https://doi.org/10.1016/j.jempfin.2024.101560)."
     )
     st.caption(
