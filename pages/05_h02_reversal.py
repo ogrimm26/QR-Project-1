@@ -12,7 +12,7 @@ st.set_page_config(
     layout="wide",
 )
 st.title("H02 · Short-term reversal")
-st.caption("PRIOR-MONTH LOSERS / MICROSTRUCTURE CONTAMINATION / LIQUIDITY / NET IMPLEMENTATION")
+st.caption("LATEST-MONTH LOSERS / MICROSTRUCTURE CONTAMINATION / LIQUIDITY / NET IMPLEMENTATION")
 
 with st.sidebar:
     st.header("Calibration controls")
