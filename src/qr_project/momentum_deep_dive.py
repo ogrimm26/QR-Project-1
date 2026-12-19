@@ -1,7 +1,7 @@
 """Deep-dive diagnostics for the canonical 12-1 momentum hypothesis.
 
-The signal at formation month t is P[t-2] / P[t-13] - 1. The latest
-completed month t-1 is skipped; the target is the return from t to t+1.
+The signal at formation month t is P[t-1] / P[t-13] - 1. The latest
+completed month t is skipped; the target is the return from t to t+1.
 Optional size and industry controls must be point-in-time panels.
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ def _validate_panel(prices: pd.DataFrame) -> None:
 def build_h01_signal(prices: pd.DataFrame) -> pd.DataFrame:
     """Build conventional 12-1 momentum, excluding the latest completed month."""
     _validate_panel(prices)
-    return prices.shift(2).div(prices.shift(13)).sub(1.0)
+    return prices.shift(1).div(prices.shift(13)).sub(1.0)
 
 
 def _rank_ic(x: pd.Series, y: pd.Series, min_assets: int) -> float:
