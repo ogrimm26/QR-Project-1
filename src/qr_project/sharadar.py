@@ -761,3 +761,55 @@ def fetch_sp500_universe_history(
         date: set(mask.columns[mask.loc[date]])
         for date in dates
     }
+
+
+def fetch_sharadar_daily_dollar_volume(
+    tickers: list[str],
+    start: str,
+    end: str,
+    *,
+    api_key: str | None = None,
+    ticker_master: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Fetch daily unadjusted dollar volume for point-in-time ADV estimates."""
+    symbols = list(dict.fromkeys(
+        str(t).strip().upper() for t in tickers if str(t).strip()
+    ))
+    if not symbols:
+        raise ValueError("At least one ticker is required.")
+    frames = []
+    for batch in _ticker_batches(symbols):
+        raw = _fetch_table(
+            "stocks", api_key=api_key,
+            params={
+                "ticker": ",".join(batch), "from": start, "to": end,
+                "fields": "ticker,date,closeunadj,volume", "sort": "date.asc",
+            },
+        )
+        if not raw.empty:
+            frames.append(raw)
+    if not frames:
+        raise ValueError("Sharadar returned no daily volume observations.")
+    frame = pd.concat(frames, ignore_index=True).drop_duplicates()
+    required = {"ticker", "date", "closeunadj", "volume"}
+    missing = required.difference(frame.columns)
+    if missing:
+        raise ValueError(
+            f"Sharadar price response lacks required volume fields: {sorted(missing)}"
+        )
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame["ticker"] = frame["ticker"].astype(str).str.upper()
+    frame["closeunadj"] = pd.to_numeric(frame["closeunadj"], errors="coerce")
+    frame["volume"] = pd.to_numeric(frame["volume"], errors="coerce")
+    frame["dollar_volume"] = frame["closeunadj"] * frame["volume"]
+    frame = frame.replace([np.inf, -np.inf], np.nan).dropna(
+        subset=["date", "ticker", "dollar_volume"]
+    )
+    frame = frame.loc[frame["dollar_volume"] >= 0]
+    panel_column = "ticker"
+    if ticker_master is not None:
+        frame = _mapped_asset_column(frame, ticker_master, "ticker", "asset_id")
+        panel_column = "asset_id"
+    return frame.pivot_table(
+        index="date", columns=panel_column, values="dollar_volume", aggfunc="sum"
+    ).sort_index()
