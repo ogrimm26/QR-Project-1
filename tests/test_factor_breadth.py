@@ -34,7 +34,7 @@ def test_breadth_summary_and_diagnostics_have_expected_schema():
 def test_factor_permutation_does_not_change_spectral_metrics():
     factors, returns = _panels()
     _, baseline = evaluate_factor_breadth(factors, returns)
-    permuted = {name: frame.iloc[:, ::-1] for name, frame in factors.items()}
+    permuted = {name: factors[name] for name in reversed(factors)}
     _, revised = evaluate_factor_breadth(permuted, returns)
     np.testing.assert_allclose(
         baseline["effective_rank"].to_numpy(),
@@ -63,7 +63,7 @@ def test_missing_factor_coverage_is_not_imputed():
     factors, returns = _panels()
     factors["quality"].iloc[-10:, :35] = np.nan
     summary, diagnostics = evaluate_factor_breadth(factors, returns)
-    assert diagnostics["effective_rank"].iloc[-1] != diagnostics["effective_rank"].iloc[-1]
+    assert pd.isna(diagnostics["effective_rank"].iloc[-1])
     assert summary.loc["H25", "Months"] < len(returns)
 
 
