@@ -199,6 +199,10 @@ def build_hypothesis_features(
         signals["gross_profitability"] = build_pit_fundamental_characteristics(
             prices, filings, market_prices=market_prices
         )["gross_profitability"]
+        # H06 uses raw point-in-time year-over-year asset growth.
+        signals["asset_growth"] = build_pit_fundamental_characteristics(
+            prices, filings, market_prices=market_prices
+        )["asset_growth"]
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
