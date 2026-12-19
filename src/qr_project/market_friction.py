@@ -134,6 +134,7 @@ def run_market_friction_hypotheses(
     adv: pd.DataFrame | None,
     corporate_actions: pd.DataFrame | None = None,
     *,
+    eligible: pd.DataFrame | None = None,
     min_months: int = 24,
     fdr_q: float = 0.10,
     capital: float = 10_000_000.0,
@@ -154,6 +155,16 @@ def run_market_friction_hypotheses(
         not adv.index.equals(raw_returns.index) or not adv.columns.equals(raw_returns.columns)
     ):
         raise ValueError("ADV must have the same axes as returns")
+    if eligible is not None and (
+        not eligible.index.equals(raw_returns.index)
+        or not eligible.columns.equals(raw_returns.columns)
+    ):
+        raise ValueError("eligible must have the same axes as returns")
+    momentum_signal = signals.get("momentum_12_1")
+    if momentum_signal is None:
+        raise ValueError("momentum_12_1 is required for H16 and H18")
+    if eligible is not None:
+        momentum_signal = momentum_signal.where(eligible)
 
     rows = []
     p_values = []
@@ -162,9 +173,9 @@ def run_market_friction_hypotheses(
     # H16: compare predictive rank IC in the least- and most-liquid thirds.
     low_ic = high_ic = pd.Series(dtype=float)
     h16_test = pd.Series(dtype=float)
-    if adv is not None and "momentum_12_1" in signals:
+    if adv is not None:
         low_ic, high_ic = _rank_ic_by_liquidity(
-            signals["momentum_12_1"], forward_returns, adv
+            momentum_signal, forward_returns, adv
         )
         difference = (low_ic - high_ic).dropna()
         if len(difference) >= 5:
@@ -193,7 +204,11 @@ def run_market_friction_hypotheses(
             if key not in signals:
                 continue
             oriented = signals[key] * expected
-            weights = long_short_weights(oriented, quantile=quantile, gross_exposure=2.0)
+            if eligible is not None:
+                oriented = oriented.where(eligible)
+            weights = long_short_weights(
+                oriented, quantile=quantile, eligible=eligible, gross_exposure=2.0
+            )
             capped_weights = cap_dollar_neutral_weights(
                 weights, adv, capital=capital,
                 participation_rate=participation_rate, trading_days=trading_days,
@@ -253,8 +268,8 @@ def run_market_friction_hypotheses(
     terminal = _terminal_event_mask(actions)
     raw_forward = raw_returns.shift(-1)
     adjusted_forward = adjusted_returns.shift(-1)
-    raw_ic = information_coefficients(signals["momentum_12_1"], raw_forward)["Rank IC"]
-    adjusted_ic = information_coefficients(signals["momentum_12_1"], adjusted_forward)["Rank IC"]
+    raw_ic = information_coefficients(momentum_signal, raw_forward)["Rank IC"]
+    adjusted_ic = information_coefficients(momentum_signal, adjusted_forward)["Rank IC"]
     changed = (adjusted_forward.notna() != raw_forward.notna()) | (
         (adjusted_forward - raw_forward).abs().gt(1e-12)
     )
