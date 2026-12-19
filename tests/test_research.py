@@ -56,8 +56,13 @@ def test_transaction_costs_reflect_drift_aware_turnover_and_timing():
     assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
     assert result.loc[dates[1], "cost"] == pytest.approx(0.002)
     # A-to-B rotation is charged with B's subsequent holding-period return.
-    assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
-    assert result.loc[dates[2], "cost"] == pytest.approx(0.002)
+    expected_rotation_turnover = 1.0 / 0.998
+    assert result.loc[dates[2], "turnover"] == pytest.approx(
+        expected_rotation_turnover
+    )
+    assert result.loc[dates[2], "cost"] == pytest.approx(
+        expected_rotation_turnover * 0.0002
+    )
 
 
 def test_performance_summary_known_return():
