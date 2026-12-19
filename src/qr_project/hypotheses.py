@@ -176,9 +176,10 @@ def build_hypothesis_features(
             "peer_momentum", "network_in_strength",
         )
     }
-    # Compute the canonical raw signal directly from prices. The standardised
-    # model feature is clipped and can create ties, which distorts rank IC.
+    # H01/H02 rank ICs use raw return signals. Clipped z-scores can create
+    # artificial ties in the tails and distort rank-based inference.
     signals["momentum_12_1"] = prices.shift(2).div(prices.shift(13)).sub(1.0)
+    signals["reversal_1m"] = -prices.shift(1).div(prices.shift(2)).add(-1.0)
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
