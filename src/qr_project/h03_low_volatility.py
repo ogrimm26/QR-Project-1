@@ -101,7 +101,7 @@ def evaluate_h03_low_volatility(prices, *, market_cap=None, industries=None, pro
         weights.loc[date,selected]=1/len(selected)
     turnover=weights.fillna(0).diff().abs().sum(axis=1)/2
     gross=(weights.shift(1)*ret).sum(axis=1,min_count=1)
-    net=gross-turnover*cost_bps/10000
+    net=gross-turnover.shift(1).fillna(0.0)*cost_bps/10000
     portfolio=pd.DataFrame({"gross_return":gross,"net_return":net,"turnover":turnover,"wealth":(1+net.fillna(0)).cumprod()})
     diagnostics=pd.DataFrame({"mean_total_volatility":total_vol.mean(axis=1),"mean_beta":beta.mean(axis=1),"mean_idiosyncratic_volatility":idio.mean(axis=1),"rank_ic":iccols["Raw low volatility"],"q1_minus_q5":spread,"low_beta_q1_minus_q5":beta_spread})
     return summary,diagnostics,quint,portfolio
