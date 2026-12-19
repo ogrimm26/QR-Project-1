@@ -36,7 +36,7 @@ def test_h04_reports_neutralisation_and_quintile_diagnostics():
     assert {"Q1 low B/M","Q5 high B/M"}<=set(q.columns)
     assert {"eligible_assets","median_book_to_market","rank_ic","q5_minus_q1"}<=set(d.columns)
     assert {"gross_return","net_return","turnover","wealth"}<=set(port.columns)
-    assert signals["Raw book-to-market"].equals(build_pit_fundamental_characteristics(p,f)["book_to_market"])
+    expected=build_pit_fundamental_characteristics(p,f)["book_to_market"]\n    expected["A24"]=np.nan  # SIC division 60 is excluded by the default universe rule.\n    pd.testing.assert_frame_equal(signals["Raw book-to-market"],expected)
 
 def test_h04_rejects_market_price_axis_mismatch():
     p,f=_fixture()
