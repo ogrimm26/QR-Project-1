@@ -64,7 +64,7 @@ The Sharadar adapter lives in `src/qr_project/sharadar.py`. It keeps provider-sp
 - **Risk & robustness:** rolling Sharpe, turnover, and transaction-cost sensitivity.
 - **Data:** latest factor scores and CSV downloads for returns, diagnostics, and summary metrics.
 - **H01 Momentum Deep Dive:** a dedicated research page for the conventional skipped-month definition, raw-signal rank IC, HAC and block-bootstrap uncertainty, neutralisation, quintile monotonicity, chronological stability, turnover, and net long–short returns.
-- **H02 Short-term Reversal Deep Dive:** a dedicated study of latest-month reversal, size/industry neutralisation, liquidity concentration, daily final-five-session decomposition, and net portfolio economics. Synthetic calibration is clearly labelled.
+- **H02 Short-term Reversal Deep Dive:** a dedicated study of latest-month reversal, size/industry neutralisation, lagged liquidity concentration, daily final-five-session decomposition, optional closing-midquote comparison, and net portfolio economics. Synthetic calibration is clearly labelled.
 
 Sidebar controls allow changes to universe size, history, momentum lookback, skip period, portfolio breadth, transaction costs, and random seed.
 
