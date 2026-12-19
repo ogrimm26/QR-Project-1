@@ -181,6 +181,8 @@ def build_hypothesis_features(
     # artificial ties in the tails and distort rank-based inference.
     signals["momentum_12_1"] = prices.shift(1).div(prices.shift(13)).sub(1.0)
     signals["reversal_1m"] = -(prices.div(prices.shift(1)).sub(1.0))
+    # H03 rank inference uses the raw, unclipped trailing volatility signal.
+    signals["low_volatility"] = -returns.shift(1).rolling(12, min_periods=12).std(ddof=1)
 
     signals["peer_momentum_residual"] = _residualize_cross_section(
         standardized["peer_momentum"], standardized["momentum_12_1"]
