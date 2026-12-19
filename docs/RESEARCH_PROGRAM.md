@@ -256,3 +256,42 @@ The comparison uses a strict common complete-case sample: an asset-date is eligi
 Reported outcomes are monthly out-of-sample rank IC, Newey–West HAC inference for mean rank IC, pooled cross-sectional OOS R-squared, and cost-aware dollar-neutral long–short portfolio metrics. Portfolio weights formed at date t are aligned with the forward return from t to t+1. The common-sample restriction can materially reduce coverage; the dashboard reports the retained observation count.
 
 This is an incremental predictive ablation, not a causal design. The placebo is a feature from a degree-matched random graph, not an independent market benchmark. Portfolio metrics deduct proportional turnover costs but do not include short-borrow fees, financing, market impact, liquidity constraints, or capacity. Synthetic-data results remain software validation rather than market evidence.
+
+
+### Phase E — Market frictions and implementability (H16–H18)
+
+The H16–H18 extension adds daily dollar-volume inputs for SEC/yfinance and
+Sharadar price sources. Synthetic mode generates a reproducible volume panel
+strictly for pipeline validation. Trailing ADV is calculated from the last 63
+daily observations available on or before each formation date, requiring at
+least 20 observations.
+
+- **H16 — Liquidity-conditioned momentum:** compares monthly momentum rank IC
+  in the least- and most-liquid cross-sectional thirds. The primary effect is
+  low-ADV minus high-ADV rank IC; Newey–West inference preserves missing
+  calendar months and the two inferential tests H16/H18 receive a common
+  Benjamini–Hochberg adjustment. This is a liquidity-bucket comparison, not a
+  direct bid–ask-spread or investor-attention test.
+- **H17 — Capacity and factor ranking:** compares the rank ordering of
+  long–short factor Sharpe ratios before and after capping each position at
+  5% of trailing ADV over a 21-trading-day rebalance horizon, for a stated
+  USD 10 million NAV. The long and short sleeves are matched to preserve
+  dollar neutrality; constrained exposure is not levered back up. This is a
+  transparent participation-cap scenario, not a market-impact model or a
+  capacity estimate. Results depend on NAV, participation, and holding-period
+  assumptions and are descriptive rather than a separate significance test.
+- **H18 — Terminal-event sensitivity:** compares momentum rank IC from raw
+  price returns with event-adjusted returns in formation months whose next
+  period return panel changes under documented delisting/acquisition treatment.
+  It reports the adjusted-minus-raw IC difference with HAC inference. It does
+  not invent delisting returns: unresolved terminal events remain unresolved,
+  and the post-last-trade zero-return convention is explicitly a cash
+  liquidation assumption. H18 is insufficient when no relevant event-adjusted
+  observations are present.
+
+Missing daily volume or corporate-action coverage is not imputed. In particular,
+the SEC/yfinance source has no corporate-action event archive in this project,
+so H18 remains insufficient there; synthetic results validate code only.
+Sharadar's public test key coverage remains limited, and its volume fields must
+be present in the provider response for H16/H17 to run.
+
