@@ -250,7 +250,9 @@ def run_market_friction_hypotheses(
     adjusted_forward = adjusted_returns.shift(-1)
     raw_ic = information_coefficients(signals["momentum_12_1"], raw_forward)["Rank IC"]
     adjusted_ic = information_coefficients(signals["momentum_12_1"], adjusted_forward)["Rank IC"]
-    changed = (adjusted_forward.notna() != raw_forward.notna()) | (\n        (adjusted_forward - raw_forward).abs().gt(1e-12)\n    )
+    changed = (adjusted_forward.notna() != raw_forward.notna()) | (
+        (adjusted_forward - raw_forward).abs().gt(1e-12)
+    )
     affected_months = int(changed.any(axis=1).sum())
     h18_difference = (adjusted_ic - raw_ic).where(changed.any(axis=1)).dropna()
     h18_test = pd.Series(dtype=float)
