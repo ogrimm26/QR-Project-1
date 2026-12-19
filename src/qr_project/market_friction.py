@@ -99,10 +99,9 @@ def _rank_ic_by_liquidity(
             low_values.append(np.nan)
             high_values.append(np.nan)
             continue
-        low_cut = sample["adv"].quantile(bucket_fraction)
-        high_cut = sample["adv"].quantile(1.0 - bucket_fraction)
-        low = sample.loc[sample["adv"] <= low_cut]
-        high = sample.loc[sample["adv"] >= high_cut]
+        liquidity_rank = sample["adv"].rank(method="first", pct=True)
+        low = sample.loc[liquidity_rank <= bucket_fraction]
+        high = sample.loc[liquidity_rank > 1.0 - bucket_fraction]
         def rank_ic(frame):
             if len(frame) < min_assets or frame["signal"].nunique() < 2 or frame["target"].nunique() < 2:
                 return np.nan
@@ -205,12 +204,16 @@ def run_market_friction_hypotheses(
             capped_active = capped_weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
             gross_series = gross_bt["net_return"].where(gross_active).dropna()
             capped_series = capped_bt["net_return"].where(capped_active).dropna()
-            if len(gross_series) >= 2:
-                gross_sharpes[code] = float(performance_summary(gross_series)["Sharpe Ratio"])
-                gross_month_counts[code] = len(gross_series)
-            if len(capped_series) >= 2:
-                capped_sharpes[code] = float(performance_summary(capped_series)["Sharpe Ratio"])
-                capped_month_counts[code] = len(capped_series)
+            if len(gross_series) >= min_months and (gross_series > -1.0).all():
+                gross_sharpe = float(performance_summary(gross_series)["Sharpe Ratio"])
+                if np.isfinite(gross_sharpe):
+                    gross_sharpes[code] = gross_sharpe
+                    gross_month_counts[code] = len(gross_series)
+            if len(capped_series) >= min_months and (capped_series > -1.0).all():
+                capped_sharpe = float(performance_summary(capped_series)["Sharpe Ratio"])
+                if np.isfinite(capped_sharpe):
+                    capped_sharpes[code] = capped_sharpe
+                    capped_month_counts[code] = len(capped_series)
         common_codes = sorted(set(gross_sharpes).intersection(capped_sharpes))
     else:
         common_codes = []
