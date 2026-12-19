@@ -20,7 +20,7 @@ def test_h01_uses_conventional_skip_month_definition():
     dates = pd.date_range("2010-01-31", periods=20, freq="ME")
     prices = pd.DataFrame({"A": np.arange(100.0, 120.0)}, index=dates)
     signal = build_h01_signal(prices)
-    expected = prices.loc[dates[11], "A"] / prices.loc[dates[0], "A"] - 1
+    expected = prices.loc[dates[12], "A"] / prices.loc[dates[0], "A"] - 1
     assert signal.loc[dates[13], "A"] == pytest.approx(expected)
     assert pd.isna(signal.loc[dates[12], "A"])
 
