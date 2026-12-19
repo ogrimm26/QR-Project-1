@@ -118,6 +118,12 @@ For an empirical conclusion, use a survivorship-aware universe with permanent id
 
 Do not forward-fill missing prices, silently convert unresolved terminal returns to zero, or use current constituents as the historical universe. Missing liquidity or industry metadata should remain missing and reduce the corresponding diagnostic's coverage.
 
+## Dashboard CSV contract
+
+All panels use wide CSV format: the first column is the observation date and every remaining column is a permanent security identifier. Monthly adjusted prices must contain one consecutive observation per calendar month. Daily adjusted closes and daily closing midquotes must have sorted, unique dates and matching security identifiers. If daily adjusted closes are supplied, their last observation in each month must match the monthly adjusted-price panel within tolerance, and no daily observation may occur after the corresponding formation date. This prevents a mid-month monthly label from silently using later daily observations.
+
+The daily-midquote file should contain synchronised closing bid–ask midpoint prices, not transaction closes or a vendor's generic "mid" field with unknown timestamp semantics. Quote data must be adjusted consistently for corporate actions across time. Point-in-time market-cap, industry and dollar-volume panels must share the monthly price panel's dates and security identifiers. Dollar-volume terciles use the trailing three-month average through t−1, not contemporaneous formation-month volume.
+
 ## What would falsify the economic story?
 
 - The primary reversal IC is non-positive or economically negligible over a sufficiently long sample.
