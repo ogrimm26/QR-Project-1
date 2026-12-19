@@ -19,7 +19,7 @@ def _prices(seed=23, months=72, assets=40):
     )
 
 
-def test_h02_signal_is_negative_previous_calendar_month_return():
+def test_h02_signal_is_negative_latest_completed_month_return():
     dates = pd.date_range("2020-01-31", periods=5, freq="ME")
     prices = pd.DataFrame({"A": [100.0, 110.0, 99.0, 108.9, 120.0]}, index=dates)
     signal = build_h02_signal(prices)
