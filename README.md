@@ -1,4 +1,4 @@
-# QR Project 1 — Multi-factor Research Lab
+- **H03 Low-volatility Premium Deep Dive:** a dedicated study separating trailing total volatility, market beta and a one-factor residual-volatility proxy, with point-in-time neutralisation diagnostics, quintile spreads, HAC/bootstrap inference, and net long-only implementation. Synthetic calibration is not empirical evidence.\n# QR Project 1 — Multi-factor Research Lab
 
 A quantitative research mini-project with an interactive Streamlit dashboard. It combines price and accounting characteristics from either reproducible synthetic filings or a real-data path using SEC EDGAR and adjusted market prices, then compares Ridge, Elastic Net, and rolling Fama–MacBeth forecasts under a common walk-forward protocol.
 
