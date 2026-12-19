@@ -101,8 +101,9 @@ def backtest(
     the first holding period, not before those holdings earn returns.
 
     Turnover is measured against post-return, drifted holdings, rather than
-    the previous target weights. The rebalance cost is shifted to the next
-    row so it is charged alongside the newly formed portfolio's return.
+    the previous target weights. Drift is scaled by post-cost NAV, so each
+    period's trading cost affects the next rebalance. Long-only turnover
+    includes the cash leg; a non-positive post-cost NAV is rejected.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
@@ -187,8 +188,10 @@ def backtest_long_short(
     Weights are not clipped or renormalised: callers control gross exposure.
     Turnover is half the L1 change from post-return, drifted holdings to the
     next target, including initial deployment from cash. Costs are charged on
-    this one-way turnover measure. Missing or non-finite returns on held
-    positions raise an error.
+    this one-way turnover measure. Drift is scaled by post-cost NAV, and
+    non-positive NAV or missing/non-finite held returns raise an error.
+    Cash financing, borrow fees, margin and short-sale proceeds are not
+    separately modelled; turnover is measured on signed risky positions.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
