@@ -121,7 +121,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 - **IC / Rank IC:** cross-sectional Pearson / Spearman correlation between the formation-date signal and next month's asset returns.
 - **HAC test:** Newey–West heteroskedasticity- and autocorrelation-consistent standard errors for the time-series mean of monthly rank IC.
 - **Quantile portfolios:** at each formation date, sort the eligible universe into five groups by signal and calculate equal-weighted next-month returns. Long-short is Q5 minus Q1.
-- **Turnover:** one-way traded notional, defined as half the sum of absolute changes in portfolio weights. Initial deployment is charged from zero holdings.
+- **Turnover:** one-way traded notional, defined as half the L1 change from post-return, drifted holdings to the new target. Drift uses post-cost NAV, so transaction costs affect subsequent portfolio weights. Long-only turnover includes the cash leg; dollar-neutral long–short turnover is measured on signed risky positions (cash financing is not separately charged). Initial deployment is charged from zero holdings, alongside the first holding-period return. This is a fully funded, zero-cash-yield accounting convention; financing, borrow fees, margin constraints and market impact are not modelled.
 
 ## Code layout
 
