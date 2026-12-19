@@ -17,10 +17,10 @@ A positive monthly rank IC establishes only the first claim. It does not identif
 At formation month t, the primary reversal score is:
 
 \[
-REV_{i,t}^{1m}=-\left(\frac{P_{i,t-1}}{P_{i,t-2}}-1\right).
+REV_{i,t}^{1m}=-\left(\frac{P_{i,t}}{P_{i,t-1}}-1\right).
 \]
 
-The return window is the most recently completed calendar month, from month-end t−2 to month-end t−1. The score is known at formation date t and predicts:
+The return window is the most recently completed calendar month, from month-end t−1 to month-end t. The score is observed at the month-end formation date t and predicts:
 
 \[
 R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
@@ -67,7 +67,7 @@ The primary signal uses raw negative prior-month returns. A 1st/99th percentile 
 
 ### 2. Alternative lag
 
-A second-lag reversal signal uses the negative return from t−3 to t−2. This is a timing diagnostic: if only the most recent completed month predicts the next month, the pattern is more consistent with short-horizon reversal than a persistent negative-return trend. It is not a substitute primary hypothesis.
+A one-month-stale reversal signal uses the negative return from t−2 to t−1. This is a timing diagnostic: if the return ending at t predicts t+1 while the older return ending at t−1 does not, the effect is more tightly tied to the latest completed month. It is not a substitute primary hypothesis.
 
 ### 3. Size and industry neutralisation
 
@@ -75,7 +75,7 @@ Within each formation month, residualise both the reversal score and next-month 
 
 ### 4. Liquidity concentration
 
-Using point-in-time monthly dollar volume, form low-, middle-, and high-liquidity terciles using information available through t−1. Compare the reversal rank IC in the low- and high-dollar-volume groups. A stronger effect in low-volume securities is consistent with liquidity-related mechanisms, but it is also consistent with greater microstructure noise and wider trading costs.
+Using point-in-time monthly dollar volume, form low-, middle-, and high-liquidity terciles using information available by formation date t. Compare the reversal rank IC in the low- and high-dollar-volume groups. A stronger effect in low-volume securities is consistent with liquidity-related mechanisms, but it is also consistent with greater microstructure noise and wider trading costs.
 
 This is not a bid–ask spread measure. Dollar volume is an imperfect liquidity proxy.
 
@@ -83,8 +83,8 @@ This is not a bid–ask spread measure. Dollar volume is an imperfect liquidity 
 
 When daily adjusted prices are supplied, decompose the prior calendar month's return into:
 
-- **Earlier-month component:** return from the prior-prior month-end to the close five trading sessions before the prior month's final session.
-- **Final-five-session component:** return from that pre-final-five close to the prior month's last observed close.
+- **Earlier-month component:** return from the previous month-end (t−1) to the close five trading sessions before formation month's final session.
+- **Final-five-session component:** return from that pre-final-five close to the formation month's last observed close (t).
 
 Calculate a separate reversal rank IC for each component. If the apparent effect is almost entirely attributable to the final sessions, that is a warning about close-price noise, short-lived price pressure, and execution sensitivity. If the earlier-month component retains predictive content, the result is less easily explained by a last-five-session artefact.
 
