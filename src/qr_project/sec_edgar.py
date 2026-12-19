@@ -163,6 +163,7 @@ def company_facts_to_filings(
             "revision": 0,  # assigned chronologically below per fiscal period
             "accession": accession,
             "form": metadata["form"],
+            "sic": companyfacts.get("sic"),
             **values,
         })
 
