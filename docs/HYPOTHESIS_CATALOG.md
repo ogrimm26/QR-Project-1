@@ -22,7 +22,7 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 | ID | Hypothesis | Expected direction | Operational test | Main competing explanation |
 |---|---|---:|---|---|
 | H01 | 12–1 momentum | + | Rank IC of cumulative return P[t−2]/P[t−13] at formation t, skipping the latest completed month | Common market/industry trend; short-term reversal; sector momentum |
-| H02 | Short-term reversal | + | Rank IC of negative prior-month return | Bid–ask bounce and stale prices |
+| H02 | Short-term reversal | + | Rank IC of negative return from month-end t−2 to t−1, predicting t to t+1 | Liquidity provision; bid–ask bounce; stale prices; temporary price pressure |
 | H03 | Low-volatility premium | + | Rank IC of negative trailing 12-month volatility | Leverage, quality, or defensive-sector exposure |
 | H04 | Value | + | Rank IC of point-in-time book-to-market | Distress and accounting measurement |
 | H05 | Profitability | + | Rank IC of gross profit / total assets | Industry composition and accounting comparability |
@@ -39,9 +39,12 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 
 H15's high-volatility threshold is an expanding historical median. It is not estimated from the full sample. The market-volatility input is formed from the equal-weighted universe return through t-1.
 
-## H01 deep dive
+## H01 and H02 deep dives
 
-H01 has a dedicated research protocol and implementation in [H01_MOMENTUM_DEEP_DIVE.md](H01_MOMENTUM_DEEP_DIVE.md). It specifies the skipped-month signal, point-in-time neutralisation controls, HAC and block-bootstrap uncertainty, quantile monotonicity, and net portfolio diagnostics. The dedicated page is a synthetic calibration until genuine point-in-time size, industry, and survivorship-aware return panels are supplied.
+- H01 has a dedicated [12–1 momentum protocol](H01_MOMENTUM_DEEP_DIVE.md) and implementation. It specifies the skipped-month signal, point-in-time neutralisation, dependence-aware inference, quantile monotonicity, and net portfolio diagnostics.
+- H02 has a dedicated [short-term reversal protocol](H02_SHORT_TERM_REVERSAL_DEEP_DIVE.md) and implementation. It decomposes the prior month into earlier-month and final-five-session components when daily prices are supplied, examines liquidity concentration, and evaluates turnover costs.
+
+Both dashboards support empirical CSV panels but clearly distinguish uploaded-data results from synthetic software calibration.
 
 ## Why these hypotheses?
 
