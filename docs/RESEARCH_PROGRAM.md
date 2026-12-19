@@ -189,7 +189,7 @@ Do not select the best of dozens of variants and then report its unadjusted t-st
 - [x] Add peer momentum and in-strength characteristics.
 - [x] Integrate the features into walk-forward Ridge, Elastic Net, and Fama–MacBeth models.
 - [x] Add a dashboard panel for network IC.
-- [ ] Add network ablation tables and matched-degree random-graph tests.
+- [x] Add degree-preserving directed graph placebos and peer-signal IC comparisons.\n- [x] Add point-in-time size and SIC-industry residualisation where the provider supplies classifications.\n- [ ] Add full walk-forward model ablation tables and matched-degree placebo portfolio tests.
 - [ ] Add graph stability, edge turnover, and effective-neighbour diagnostics.
 
 ### Phase B — Accounting information dynamics
@@ -236,3 +236,12 @@ These are research questions, not assumptions about what the data will show:
 - Billio, M., Caporin, M., Panzica, R. and Pelizzon, L. (2023). The impact of network connectivity on factor exposures, asset pricing, and portfolio diversification. *International Review of Economics & Finance*. [https://doi.org/10.1016/j.iref.2022.11.002](https://doi.org/10.1016/j.iref.2022.11.002)
 - Daniel, K. and Moskowitz, T. J. (2016). Momentum Crashes. *Journal of Financial Economics*. [https://www.nber.org/papers/w20439](https://www.nber.org/papers/w20439)
 - Angelidis, T. and Tessaromatis, N. (2023). The disappearing profitability of volatility-managed equity factors. *Journal of Financial Markets*. [https://doi.org/10.1016/j.finmar.2023.100857](https://doi.org/10.1016/j.finmar.2023.100857)
+
+
+### Phase A extension — Neutralisation and degree-matched placebos
+
+The network module now reports raw peer momentum, a degree-matched placebo peer score, observed-minus-placebo peer momentum, and a cross-sectional residual signal. Directed double-edge swaps preserve every node's in-degree and out-degree; edge weights are permuted across the rewired graph and incoming weights are renormalised. A placebo graph is re-drawn at each formation date using only the estimated historical graph at that date.
+
+The residual signal is estimated separately at each formation date against own-stock 12–1 momentum, log market capitalisation, and SIC two-digit industry fixed effects when SIC is available. Market capitalisation is reconstructed from contemporaneous unadjusted price and the latest shares-outstanding vintage publicly available by that date. SEC Company Facts SIC metadata and synthetic SIC labels are retained. The current Sharadar adapter does not expose SIC, so Sharadar runs omit industry fixed effects and explicitly report the coverage limitation; no sector label is inferred from its security category.
+
+The dashboard compares observed and degree-matched placebo rank IC and displays the neutralised signal. These are diagnostics rather than causal tests. Degree-preserving randomisation does not preserve geography, sector, common ownership, edge-weight topology, or the full dependence structure of the original graph. A stronger next step is an out-of-sample model ablation and long–short placebo portfolio comparison on identical dates and assets.

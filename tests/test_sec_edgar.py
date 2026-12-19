@@ -28,12 +28,13 @@ def test_company_facts_preserves_filing_date_and_accession_vintage():
             **_obs(10), "end": "2023-04-28"
         }]}},
     }
-    payload = {"facts": {"dei": dei, "us-gaap": concepts}}
+    payload = {"sic": 7372, "facts": {"dei": dei, "us-gaap": concepts}}
     result = company_facts_to_filings(payload, "XYZ")
     assert result.loc[0, "available_date"] == pd.Timestamp("2023-05-02")
     assert result.loc[0, "fiscal_period_end"] == pd.Timestamp("2023-03-31")
     assert result.loc[0, "total_debt"] == pytest.approx(20.0)
     assert result.loc[0, "book_equity"] == pytest.approx(50.0)
+    assert result.loc[0, "sic"] == 7372
 
 
 def test_company_facts_rejects_incomplete_required_concepts():

@@ -4,6 +4,7 @@ import pytest
 
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics,
+    build_pit_neutralization_panels,
     generate_synthetic_filings,
 )
 
@@ -129,3 +130,32 @@ def test_filing_validation_allows_missing_sector_specific_fields():
     assert pd.isna(signals["gross_profitability"].loc[dates[1], "A"])
     assert pd.isna(signals["return_on_assets"].loc[dates[1], "A"])
     assert pd.isna(signals["leverage"].loc[dates[1], "A"])
+
+
+
+def test_pit_market_cap_and_sic_industry_are_unavailable_until_filing_publication():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    prices = pd.DataFrame({"A": [20.0, 22.0, 24.0]}, index=dates)
+    filing = _filing("2019-12-31", "2020-02-15", 40.0)
+    filing["sic"] = 7372
+    market_cap, industry = build_pit_neutralization_panels(
+        prices, pd.DataFrame([filing]), market_prices=prices
+    )
+
+    assert pd.isna(market_cap.loc[dates[0], "A"])
+    assert pd.isna(industry.loc[dates[0], "A"])
+    assert market_cap.loc[dates[1], "A"] == pytest.approx(220.0)
+    assert industry.loc[dates[1], "A"] == "73"
+    assert industry.loc[dates[2], "A"] == "73"
+
+
+def test_synthetic_filings_have_stable_industry_codes_per_asset():
+    dates = pd.date_range("2020-01-31", periods=36, freq="ME")
+    rng = np.random.default_rng(55)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.02, (36, 12)), axis=0),
+        index=dates, columns=[f"A{i}" for i in range(12)],
+    )
+    filings = generate_synthetic_filings(prices, seed=55)
+    assert "sic" in filings
+    assert filings.groupby("asset")["sic"].nunique().max() == 1
