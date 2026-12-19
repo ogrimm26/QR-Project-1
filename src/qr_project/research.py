@@ -26,7 +26,7 @@ def information_coefficients(signal: pd.DataFrame, realised_returns: pd.DataFram
         pair = pd.concat([
             signal.loc[date].rename("signal"),
             realised_returns.loc[date].rename("return"),
-        ], axis=1).dropna()
+        ], axis=1).replace([np.inf, -np.inf], np.nan).dropna()
         if len(pair) < 3 or pair["signal"].nunique() < 2 or pair["return"].nunique() < 2:
             rows.append((np.nan, np.nan))
             continue
