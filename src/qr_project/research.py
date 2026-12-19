@@ -10,6 +10,10 @@ def forward_returns(prices: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
     """Return asset returns over the next horizon months from each date."""
     if horizon < 1:
         raise ValueError("horizon must be positive")
+    numeric = prices.to_numpy(dtype=float)
+    observed = ~np.isnan(numeric)
+    if not np.isfinite(numeric[observed]).all() or (numeric[observed] <= 0).any():
+        raise ValueError("observed prices must be finite and strictly positive")
     return prices.shift(-horizon).div(prices).sub(1.0)
 
 
@@ -64,7 +68,7 @@ def quantile_portfolio_returns(
 
 def hac_mean_test(series: pd.Series, max_lags: int | None = None) -> pd.Series:
     """Test whether the series mean differs from zero using Newey-West HAC SEs."""
-    clean = series.dropna().astype(float)
+    clean = series.replace([np.inf, -np.inf], np.nan).dropna().astype(float)
     if len(clean) < 5:
         raise ValueError("at least five observations are required")
     if max_lags is None:
