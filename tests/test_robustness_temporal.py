@@ -79,9 +79,8 @@ def test_declining_signal_quality_produces_negative_h22_trend():
     signal_values = rng.normal(size=(len(dates), len(assets)))
     signal = pd.DataFrame(signal_values, index=dates, columns=assets)
     strength = np.linspace(0.08, 0.001, len(dates))[:, None]
-    returns = strength * signal_values + rng.normal(
-        scale=0.008, size=signal_values.shape
-    )
+    returns = rng.normal(scale=0.008, size=signal_values.shape)
+    returns[1:] += strength[:-1] * signal_values[:-1]
     prices = pd.DataFrame(
         100.0 * np.cumprod(1.0 + returns, axis=0),
         index=dates, columns=assets,
@@ -97,9 +96,8 @@ def test_predeclared_midpoint_shift_detects_direction_of_level_change():
     signal_values = rng.normal(size=(len(dates), len(assets)))
     signal = pd.DataFrame(signal_values, index=dates, columns=assets)
     strength = np.r_[np.full(60, 0.06), np.full(60, -0.03)][:, None]
-    returns = strength * signal_values + rng.normal(
-        scale=0.008, size=signal_values.shape
-    )
+    returns = rng.normal(scale=0.008, size=signal_values.shape)
+    returns[1:] += strength[:-1] * signal_values[:-1]
     prices = pd.DataFrame(
         100.0 * np.cumprod(1.0 + returns, axis=0),
         index=dates, columns=assets,
