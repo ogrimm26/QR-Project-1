@@ -203,9 +203,11 @@ def test_long_only_turnover_uses_drifted_pretrade_weights():
 
     result = backtest(returns, weights, cost_bps=100.0)
 
-    # After A rises 20%, pre-trade weights are 0.6/1.1 and 0.5/1.1.
+    # A's gain and the deployment cost both change post-return NAV.
     expected_turnover = 0.5 * (
-        abs(0.5 - 0.6 / 1.09) + abs(0.5 - 0.5 / 1.09)
+        abs(0.5 - 0.6 / 1.09)
+        + abs(0.5 - 0.5 / 1.09)
+        + abs(0.0 - (1.0 - 0.6 / 1.09 - 0.5 / 1.09))
     )
     assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
     assert result.loc[dates[2], "cost"] == pytest.approx(
