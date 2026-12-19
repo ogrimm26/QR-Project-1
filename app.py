@@ -409,6 +409,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         hypothesis_portfolios, market_friction_summary,
         market_friction_panel, market_friction_diagnostics,
         robustness_summary, robustness_diagnostics,
+        temporal_summary, temporal_diagnostics,
     )
 
 (
@@ -421,6 +422,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     hypothesis_portfolios, market_friction_summary,
     market_friction_panel, market_friction_diagnostics,
     robustness_summary, robustness_diagnostics,
+    temporal_summary, temporal_diagnostics,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
