@@ -28,7 +28,7 @@ R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
 
 A high score denotes a prior-month loser. A positive cross-sectional rank IC means those prior losers tend to outperform over the next holding month.
 
-The primary signal deliberately differs from H01. H01 uses a conventional 12–1 momentum window that skips month t−1; H02 uses month t−1 itself. This is not a contradiction: the hypotheses target different horizons and economic mechanisms.
+The primary signal deliberately differs from H01. H01 uses a conventional 12–1 momentum window that skips the latest completed month t; H02 uses that latest completed month's return. This is not a contradiction: the hypotheses target different horizons and economic mechanisms.
 
 ## Economic mechanisms and competing explanations
 
