@@ -1,5 +1,4 @@
 """Readable research dashboard for the H01 12-1 momentum deep dive."""
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -58,7 +57,6 @@ if price_file is not None:
             min_assets=max(10, min(30, prices.shape[1] // 4)),
             cost_bps=cost_bps, quantile=quantile,
         )
-        empirical = True
         st.info(
             "Uploaded-data mode. Results are only as credible as the supplied "
             "adjusted prices, stable identifiers, historical universe, delisting "
@@ -84,7 +82,6 @@ else:
     prices, summary, diagnostics, quantiles, portfolio = run_calibration(
         assets, years, cost_bps, quantile, int(seed)
     )
-    empirical = False
     st.warning(
         "Synthetic calibration only. The generated universe has no calibrated "
         "momentum premium. These outputs validate timing, inference, and portfolio "
@@ -104,9 +101,9 @@ st.subheader("Research definition")
 st.markdown(
     r"""
     At formation month $t$, the signal is
-    [
-    MOM_{t}^{12-1}=\frac{P_{t-2}}{P_{t-13}}-1,
-    ]
+    \\
+    MOM_{t}^{12-1}=\\frac{P_{t-2}}{P_{t-13}}-1,
+    \\
     which excludes the most recently completed month $t-1$. It predicts
     the holding-period return $P_{t+1}/P_t-1$. The same formation and
     outcome convention is used for ICs, quantiles, and the long–short test.
