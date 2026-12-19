@@ -70,7 +70,9 @@ def evaluate_h04_value(prices,filings,*,market_prices=None,exclude_financials=Tr
       "Industry-neutral":_industry_resid(score,industry),
       "Profitability-neutral":_resid(score,f["gross_profitability"]),
       "Investment-neutral":_resid(score,f["asset_growth"]),
-      "Leverage-neutral":_resid(score,f["leverage"]),\n      "Momentum-neutral":_resid(score,prices.shift(1).div(prices.shift(13)).sub(1.)),\n      "Reversal-neutral":_resid(score,-prices.pct_change(fill_method=None))}
+      "Leverage-neutral":_resid(score,f["leverage"]),
+      "Momentum-neutral":_resid(score,prices.shift(1).div(prices.shift(13)).sub(1.)),
+      "Reversal-neutral":_resid(score,-prices.pct_change(fill_method=None))}
     rows=[]; ics={}
     for name,sig in signals.items():
         ic=information_coefficients(sig,forward)["Rank IC"];ics[name]=ic
