@@ -25,7 +25,7 @@ Fiscal period end is not publication date. A balance-sheet value cannot enter un
 - Industry-neutral: point-in-time SIC groups. Financial SIC divisions 60–69 are excluded by default because book equity and leverage are not comparable with operating firms.
 - Profitability-neutral: gross profits / assets.
 - Investment-neutral: negative annual asset growth.
-- Leverage-neutral: negative debt / assets.
+- Leverage-neutral: negative debt / assets.\n- Momentum-neutral and reversal-neutral: control for 12–1 momentum and latest-month reversal, since current market capitalisation can mechanically overlap with price-return signals.
 - Quintiles: Q1 (lowest B/M, growth) through Q5 (highest B/M, value), plus Q5−Q1 forward returns. Inspect monotonicity.
 - Portfolio: equal-weighted dollar-neutral long high B/M / short low B/M, with turnover and proportional costs. Borrow fees, short rebates, impact, financing, capacity and taxes are omitted.
 
