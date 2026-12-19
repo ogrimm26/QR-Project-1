@@ -296,12 +296,11 @@ def run_market_friction_hypotheses(
                 event_affected.at[formation_month, asset] = True
     event_changed = changed & event_affected
     affected_months = int(event_changed.any(axis=1).sum())
-    event_raw_ic = information_coefficients(
-        signals["momentum_12_1"], raw_forward.where(event_affected)
-    )["Rank IC"]
-    event_adjusted_ic = information_coefficients(
-        signals["momentum_12_1"], adjusted_forward.where(event_affected)
-    )["Rank IC"]
+    # Rank IC remains cross-sectional across all securities in each affected
+    # month; only the set of months is conditioned on a changed terminal-event
+    # observation. Restricting to the event issuer alone would make IC undefined.
+    event_raw_ic = raw_ic
+    event_adjusted_ic = adjusted_ic
     h18_difference = (
         event_adjusted_ic - event_raw_ic
     ).where(event_changed.any(axis=1)).dropna()
