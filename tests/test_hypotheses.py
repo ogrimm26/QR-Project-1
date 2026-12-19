@@ -91,6 +91,19 @@ def test_h01_uses_raw_unclipped_momentum_for_rank_ic():
     pd.testing.assert_frame_equal(signals["momentum_12_1"], expected)
 
 
+
+def test_h03_uses_raw_unclipped_lagged_total_volatility_for_rank_ic():
+    dates = pd.date_range("2021-01-31", periods=40, freq="ME")
+    assets = [f"A{i}" for i in range(12)]
+    rng = np.random.default_rng(303)
+    prices = pd.DataFrame(100*np.cumprod(1+rng.normal(0,0.04,(40,12)),axis=0),index=dates,columns=assets)
+    returns = prices.pct_change(fill_method=None)
+    standardized = _standardized(dates,assets)
+    standardized["low_volatility"] = pd.DataFrame(3.0,index=dates,columns=assets)
+    signals,_,_ = build_hypothesis_features(prices,returns,standardized,_filings(assets,dates))
+    expected = -returns.shift(1).rolling(12,min_periods=12).std(ddof=1)
+    pd.testing.assert_frame_equal(signals["low_volatility"],expected)
+
 def test_hypothesis_features_preserve_point_in_time_filing_revisions():
     dates = pd.date_range("2021-01-31", periods=36, freq="ME")
     assets = [f"A{i}" for i in range(10)]
