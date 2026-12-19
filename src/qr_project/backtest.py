@@ -51,8 +51,10 @@ def backtest(
 ) -> pd.DataFrame:
     """Apply prior-period weights and deduct costs from one-way traded notional.
 
-    Turnover = 0.5 * sum(abs(target_weight - previous_target_weight)).
-    Initial portfolio deployment is charged from zero holdings.
+    Gross returns use prior-period target weights. Formation turnover is
+    shifted one period so rebalance costs are charged alongside the returns
+    earned by the newly formed holdings. Initial deployment is charged in
+    the first holding period, not before those holdings earn returns.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
@@ -72,7 +74,10 @@ def backtest(
         )
 
     gross = (held * returns).sum(axis=1)
-    turnover = 0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    formation_turnover = (
+        0.5 * target.sub(target.shift(1).fillna(0.0)).abs().sum(axis=1)
+    )
+    turnover = formation_turnover.shift(1).fillna(0.0)
     costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
         "gross_return": gross,
