@@ -129,6 +129,23 @@ def test_h02_daily_split_separates_prior_month_from_final_five_sessions():
     assert diagnostics["final_5d_rank_ic"].notna().sum() > 20
 
 
+def test_h02_rejects_daily_observations_after_formation_date():
+    rng = np.random.default_rng(19)
+    dates = pd.bdate_range("2017-01-01", periods=252 * 3)
+    assets = [f"A{i:03d}" for i in range(20)]
+    daily_returns = rng.normal(0.0002, 0.01, size=(len(dates), len(assets)))
+    daily_prices = pd.DataFrame(
+        100 * np.cumprod(1 + daily_returns, axis=0),
+        index=dates, columns=assets,
+    )
+    monthly_prices = daily_prices.resample("ME").last()
+    monthly_prices.index = monthly_prices.index - pd.Timedelta(days=10)
+    with pytest.raises(ValueError, match="precedes daily observations"):
+        evaluate_h02_reversal(
+            monthly_prices, daily_prices=daily_prices, min_assets=5
+        )
+
+
 def test_h02_daily_and_monthly_panels_must_share_adjustment_basis():
     rng = np.random.default_rng(18)
     dates = pd.bdate_range("2017-01-01", periods=252 * 3)
