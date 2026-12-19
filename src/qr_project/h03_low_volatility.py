@@ -61,10 +61,11 @@ def evaluate_h03_low_volatility(prices, *, market_cap=None, industries=None, pro
     known=ret.shift(1)
     total_vol=known.rolling(lookback,min_periods=lookback).std(ddof=1)
     score=-total_vol
-    market=known.mean(axis=1)
     beta=pd.DataFrame(np.nan,index=dates,columns=assets); idio=pd.DataFrame(np.nan,index=dates,columns=assets)
     minobs=max(12,beta_lookback//2)
     for a in assets:
+        other_count=known.notna().sum(axis=1)-known[a].notna().astype(int)
+        market=(known.sum(axis=1,min_count=1)-known[a].fillna(0.0)).div(other_count.where(other_count>0))
         cov=known[a].rolling(beta_lookback,min_periods=minobs).cov(market)
         var=market.rolling(beta_lookback,min_periods=minobs).var()
         beta[a]=cov.div(var.where(var>0))
