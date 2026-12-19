@@ -39,6 +39,10 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 
 H15's high-volatility threshold is an expanding historical median. It is not estimated from the full sample. The market-volatility input is formed from the equal-weighted universe return through t-1.
 
+## H01 deep dive
+
+H01 has a dedicated research protocol and implementation in [H01_MOMENTUM_DEEP_DIVE.md](H01_MOMENTUM_DEEP_DIVE.md). It specifies the skipped-month signal, point-in-time neutralisation controls, HAC and block-bootstrap uncertainty, quantile monotonicity, and net portfolio diagnostics. The dedicated page is a synthetic calibration until genuine point-in-time size, industry, and survivorship-aware return panels are supplied.
+
 ## Why these hypotheses?
 
 ### 1. Information diffusion and economic networks
