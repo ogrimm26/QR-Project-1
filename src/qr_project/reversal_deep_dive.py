@@ -42,7 +42,7 @@ def _daily_reversal_components(
     daily_prices: pd.DataFrame, formation_dates: pd.DatetimeIndex,
     assets: pd.Index,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Build prior-month reversal excluding/including its final five sessions."""
+    """Split the formation-month reversal into earlier and final-five-day returns."""
     if daily_prices.empty or not isinstance(daily_prices.index, pd.DatetimeIndex):
         raise ValueError("daily_prices must be a non-empty panel with a DatetimeIndex")
     if not daily_prices.index.is_monotonic_increasing or daily_prices.index.has_duplicates:
@@ -61,13 +61,16 @@ def _daily_reversal_components(
     for date in formation_dates:
         prior_period = date.to_period("M")
         base_period = date.to_period("M") - 1
-        prior = by_period.get(prior_period)
-        base = by_period.get(base_period)
-        if prior is None or base is None or len(prior) < 6 or base.empty:
+        formation_month = by_period.get(prior_period)
+        previous_month = by_period.get(base_period)
+        if (
+            formation_month is None or previous_month is None
+            or len(formation_month) < 6 or previous_month.empty
+        ):
             continue
-        base_close = base.iloc[-1]
-        pre_final_close = prior.iloc[-6]
-        month_close = prior.iloc[-1]
+        base_close = previous_month.iloc[-1]
+        pre_final_close = formation_month.iloc[-6]
+        month_close = formation_month.iloc[-1]
         pre_final_week.loc[date] = -(pre_final_close.div(base_close).sub(1.0))
         final_week.loc[date] = -(month_close.div(pre_final_close).sub(1.0))
     return pre_final_week, final_week
@@ -180,10 +183,10 @@ def evaluate_h02_reversal(
         ]
 
     if dollar_volume is not None:
-        lagged_volume = dollar_volume
+        formation_month_volume = dollar_volume
         low_values, high_values = [], []
         for date in prices.index:
-            volume = lagged_volume.loc[date].replace([np.inf, -np.inf], np.nan).dropna()
+            volume = formation_month_volume.loc[date].replace([np.inf, -np.inf], np.nan).dropna()
             if len(volume) < 3 * min_assets:
                 low_values.append(np.nan)
                 high_values.append(np.nan)
