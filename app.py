@@ -26,6 +26,7 @@ from qr_project.network import build_network_characteristics
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
+from qr_project.robustness_temporal import evaluate_temporal_stability
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
@@ -318,6 +319,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     robustness_summary, robustness_diagnostics = evaluate_robustness_hypotheses(
         hypothesis_signals, realised, market_cap_panel, industry_panel,
         min_months=24, min_assets=5, min_industry_assets=2, fdr_q=0.10,
+    )
+    temporal_summary, temporal_diagnostics = evaluate_temporal_stability(
+        hypothesis_signals["momentum_12_1"], prices,
+        horizons=(1, 3, 6), min_months=24, min_assets=5,
+        rolling_window=36, fdr_q=0.10,
     )
     hypothesis_portfolios = {}
     for code, label, signal_key, expected_sign, _ in SIGNAL_SPECS:
@@ -1080,6 +1086,50 @@ with tab_hypothesis:
         "Download H19–H21 robustness diagnostics",
         data=robustness_summary.join(robustness_diagnostics).to_csv().encode("utf-8"),
         file_name="signal_robustness_hypotheses_H19_H21.csv",
+        mime="text/csv",
+    )
+
+    st.divider()
+    st.subheader("Temporal stability · H22–H24")
+    st.caption(
+        "H22 tests the time trend in monthly 12–1 momentum rank IC. H23 tests "
+        "for a level shift at the predeclared sample midpoint. H24 evaluates "
+        "1-, 3-, and 6-month cumulative forward-return rank IC; multi-month "
+        "targets overlap and use HAC lags of at least horizon minus one. "
+        "All five tests share one Benjamini–Hochberg correction."
+    )
+    st.dataframe(
+        temporal_summary.style.format({
+            "Effect": "{:.3f}", "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}", "q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    temporal_left, temporal_right = st.columns(2)
+    with temporal_left:
+        fig = px.line(
+            temporal_diagnostics[
+                ["momentum_rank_ic_1m", "rolling_36m_rank_ic"]
+            ],
+            title="H22 · Monthly and rolling 36-month momentum rank IC",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        st.plotly_chart(fig, use_container_width=True)
+    with temporal_right:
+        horizon_columns = [
+            "momentum_rank_ic_1m", "momentum_rank_ic_3m",
+            "momentum_rank_ic_6m",
+        ]
+        fig = px.line(
+            temporal_diagnostics[horizon_columns],
+            title="H24 · Momentum rank IC across forward horizons",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download H22–H24 temporal diagnostics",
+        data=temporal_summary.join(temporal_diagnostics).to_csv().encode("utf-8"),
+        file_name="temporal_stability_hypotheses_H22_H24.csv",
         mime="text/csv",
     )
 
