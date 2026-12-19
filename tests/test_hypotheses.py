@@ -92,6 +92,26 @@ def test_h01_uses_raw_unclipped_momentum_for_rank_ic():
 
 
 
+def test_h05_uses_raw_point_in_time_gross_profitability_for_rank_ic():
+    dates = pd.date_range("2020-01-31", periods=12, freq="ME")
+    assets = ["A", "B", "C", "D", "E", "F"]
+    prices = pd.DataFrame(
+        np.tile(np.linspace(10.0, 15.0, len(dates))[:, None], (1, len(assets))),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change().fillna(0.0)
+    filings = _filings(assets, dates)
+    filings["gross_profit"] = filings["operating_income"] * 2.0
+    filings["revenue"] = 80.0
+    filings["total_debt"] = 20.0
+    filings["shares_outstanding"] = 10.0
+    filings["sic"] = 7372
+    standardized = _standardized(dates, assets)
+    signals, _, _ = build_hypothesis_features(prices, returns, standardized, filings)
+    expected = build_pit_fundamental_characteristics(prices, filings)["gross_profitability"]
+    pd.testing.assert_frame_equal(signals["gross_profitability"], expected)
+
+
 def test_h03_uses_raw_unclipped_lagged_total_volatility_for_rank_ic():
     dates = pd.date_range("2021-01-31", periods=40, freq="ME")
     assets = [f"A{i}" for i in range(12)]
