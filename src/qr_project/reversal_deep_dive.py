@@ -24,7 +24,7 @@ from qr_project.research import quantile_portfolio_returns
 
 
 def build_h02_signal(prices: pd.DataFrame) -> pd.DataFrame:
-    """Return negative prior-month simple returns at each formation month."""
+    """Return negative latest-completed-month simple returns at each formation month."""
     _validate_panel(prices)
     return -(prices.div(prices.shift(1)).sub(1.0))
 
@@ -283,7 +283,7 @@ def evaluate_h02_reversal(
     })
 
     summary = pd.DataFrame(rows).set_index("Metric")
-    summary.attrs["primary_test"] = "Mean monthly Spearman rank IC of negative prior-month return"
+    summary.attrs["primary_test"] = "Mean monthly Spearman rank IC of negative latest-completed-month return"
     summary.attrs["signal_definition"] = "-(P[t] / P[t-1] - 1)"
     summary.attrs["target_definition"] = "P[t+1] / P[t] - 1"
     summary.attrs["cost_bps"] = cost_bps
