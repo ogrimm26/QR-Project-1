@@ -159,9 +159,10 @@ def backtest_long_short(
     """Backtest signed weights using prior-formation holdings and trading costs.
 
     Weights are not clipped or renormalised: callers control gross exposure.
-    Turnover is half the L1 change in signed weights, including initial
-    deployment from cash. Costs are charged on this one-way turnover measure.
-    Missing returns on any held long or short position raise an error.
+    Turnover is half the L1 change from post-return, drifted holdings to the
+    next target, including initial deployment from cash. Costs are charged on
+    this one-way turnover measure. Missing or non-finite returns on held
+    positions raise an error.
     """
     if cost_bps < 0:
         raise ValueError("cost_bps cannot be negative")
