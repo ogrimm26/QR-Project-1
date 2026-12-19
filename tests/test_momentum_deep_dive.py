@@ -85,3 +85,5 @@ def test_h01_rejects_misaligned_controls_and_invalid_prices():
     bad.iloc[10, 0] = -1.0
     with pytest.raises(ValueError, match="strictly positive"):
         evaluate_h01_momentum(bad)
+    with pytest.raises(ValueError, match="consecutive monthly"):
+        evaluate_h01_momentum(prices.drop(index=prices.index[20]))
