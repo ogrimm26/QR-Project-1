@@ -63,7 +63,8 @@ The Sharadar adapter lives in `src/qr_project/sharadar.py`. It keeps provider-sp
 - **Multi-factor lab:** point-in-time book-to-market, gross profitability, asset growth, return on assets and leverage; momentum, reversal and low-volatility price signals; factor correlations; Ridge, Elastic Net and rolling Fama–MacBeth model comparison; cross-sectional OOS R², rank IC, predicted-score quintile returns, coefficient paths and net-of-cost portfolios. The filing audit shows reporting lags, revision frequency and signal availability.
 - **Risk & robustness:** rolling Sharpe, turnover, and transaction-cost sensitivity.
 - **Data:** latest factor scores and CSV downloads for returns, diagnostics, and summary metrics.
-- **H01 Momentum Deep Dive:** a dedicated research page for the conventional skipped-month definition, raw-signal rank IC, HAC and block-bootstrap uncertainty, neutralisation, quintile monotonicity, chronological stability, turnover, and net long–short returns. Synthetic calibration is clearly labelled.
+- **H01 Momentum Deep Dive:** a dedicated research page for the conventional skipped-month definition, raw-signal rank IC, HAC and block-bootstrap uncertainty, neutralisation, quintile monotonicity, chronological stability, turnover, and net long–short returns.
+- **H02 Short-term Reversal Deep Dive:** a dedicated study of prior-month reversal, size/industry neutralisation, liquidity concentration, daily final-five-session decomposition, and net portfolio economics. Synthetic calibration is clearly labelled.
 
 Sidebar controls allow changes to universe size, history, momentum lookback, skip period, portfolio breadth, transaction costs, and random seed.
 
@@ -134,6 +135,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 - `src/qr_project/network.py` — directed lead–lag return networks, peer momentum, and network in-strength
 - `src/qr_project/hypotheses.py` — 15 predeclared empirical hypotheses, filing-vintage signals, HAC inference, and FDR adjustment
 - `src/qr_project/momentum_deep_dive.py` — dedicated H01 momentum robustness, neutralisation, bootstrap, and portfolio diagnostics
+- `src/qr_project/reversal_deep_dive.py` — H02 short-term reversal, liquidity, daily decomposition, and portfolio diagnostics
 - `docs/HYPOTHESIS_CATALOG.md` — operational hypothesis definitions and recent literature connections
 - `docs/RESEARCH_PROGRAM.md` — research hypotheses, literature connections, falsification tests, and implementation roadmap
 - `src/qr_project/fundamentals.py` — synthetic filings, publication lags, revision vintages, point-in-time accounting signals
