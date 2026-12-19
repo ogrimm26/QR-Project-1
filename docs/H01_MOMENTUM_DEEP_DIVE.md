@@ -18,7 +18,7 @@ The numerator ends at t−2, so month t−1 is excluded. The target is:
 R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
 \]
 
-This project uses month-end observations. The formation signal is known at t and is evaluated against the subsequent holding-period return. The prior implementation used P[t−1]/P[t−13], which included the latest completed month; that was a 12-month trailing return, not the conventional skipped-month 12–1 signal. The source implementation, multifactor characteristics, tests, and public definitions have been corrected together.
+This project uses month-end observations. The formation signal is known at t and is evaluated against the subsequent holding-period return. The prior implementation used P[t−1]/P[t−13], which included the latest completed month; that was a 12-month trailing return, not the conventional skipped-month 12–1 signal. The source implementation, multifactor characteristics, tests, and public definitions have been corrected together. H01's main-suite rank IC now uses the raw momentum return rather than the clipped cross-sectional z-score; clipping can create tied ranks at the tails. The standardised panel remains available to multivariate prediction models.
 
 ## Economic mechanism
 
