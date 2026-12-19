@@ -27,7 +27,7 @@ def test_h02_signal_is_negative_latest_completed_month_return():
     assert signal.loc[dates[3], "A"] == pytest.approx(-0.10)
 
 
-def test_h02_prior_month_signal_is_invariant_to_future_prices():
+def test_h02_latest_month_signal_is_invariant_to_future_prices():
     prices = _prices()
     _, base, _, _ = evaluate_h02_reversal(prices, min_assets=10)
     changed = prices.copy()
@@ -109,7 +109,7 @@ def test_h02_liquidity_buckets_do_not_use_same_month_volume():
     )
 
 
-def test_h02_daily_split_separates_prior_month_from_final_five_sessions():
+def test_h02_daily_split_separates_formation_month_components():
     rng = np.random.default_rng(17)
     dates = pd.bdate_range("2015-01-01", periods=252 * 4)
     assets = [f"A{i:03d}" for i in range(30)]
