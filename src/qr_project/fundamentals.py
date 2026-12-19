@@ -15,6 +15,7 @@ FUNDAMENTAL_FIELDS = (
     "gross_profitability",
     "asset_growth",
     "return_on_assets",
+    "operating_profitability",
     "leverage",
 )
 
@@ -237,6 +238,10 @@ def build_pit_fundamental_characteristics(
                 output["return_on_assets"].loc[date, asset] = (
                     latest["operating_income"] / latest["total_assets"]
                 )
+                if pd.notna(latest["book_equity"]) and latest["book_equity"] > 0:
+                    output["operating_profitability"].loc[date, asset] = (
+                        latest["operating_income"] / latest["book_equity"]
+                    )
                 output["leverage"].loc[date, asset] = (
                     -latest["total_debt"] / latest["total_assets"]
                 )
