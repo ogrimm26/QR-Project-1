@@ -109,15 +109,10 @@ def test_long_short_backtest_uses_prior_weights_and_charges_initial_deployment()
     assert result.loc[dates[0], "gross_return"] == pytest.approx(0.0)
     assert result.loc[dates[1], "gross_return"] == pytest.approx(0.15)
     assert result.loc[dates[0], "turnover"] == pytest.approx(0.0)
-    # The long and short legs drift relative to NAV after their returns.
-    expected_turnover = 0.5 * (
-        abs(1.0 - 1.10 / 1.15) + abs(-1.0 - (-0.95 / 1.15))
-    )
-    assert result.loc[dates[1], "turnover"] == pytest.approx(expected_turnover)
-    assert result.loc[dates[1], "cost"] == pytest.approx(expected_turnover * 0.001)
-    assert result.loc[dates[1], "net_return"] == pytest.approx(
-        0.15 - expected_turnover * 0.001
-    )
+    # Initial deployment from cash is charged alongside the first holding return.
+    assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[1], "cost"] == pytest.approx(0.001)
+    assert result.loc[dates[1], "net_return"] == pytest.approx(0.149)
     assert result.loc[dates[1], "net_exposure"] == pytest.approx(0.0)
     assert result.loc[dates[1], "gross_exposure"] == pytest.approx(2.0)
 
