@@ -289,7 +289,7 @@ least 20 observations.
   liquidation assumption. H18 is insufficient when no relevant event-adjusted
   observations are present.
 
-Missing daily volume or corporate-action coverage is not imputed. In particular,
+Missing daily volume or corporate-action coverage is not imputed. The H18 cross-sectional IC is still calculated across the full eligible universe in each affected month; event identification selects the months, not a one-security pseudo-cross-section. In particular,
 the SEC/yfinance source has no corporate-action event archive in this project,
 so H18 remains insufficient there; synthetic results validate code only.
 Sharadar's public test key coverage remains limited, and its volume fields must
