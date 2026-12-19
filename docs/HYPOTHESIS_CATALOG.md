@@ -42,7 +42,7 @@ H15's high-volatility threshold is an expanding historical median. It is not est
 ## H01 and H02 deep dives
 
 - H01 has a dedicated [12–1 momentum protocol](H01_MOMENTUM_DEEP_DIVE.md) and implementation. It specifies the skipped-month signal, point-in-time neutralisation, dependence-aware inference, quantile monotonicity, and net portfolio diagnostics.
-- H02 has a dedicated [short-term reversal protocol](H02_SHORT_TERM_REVERSAL_DEEP_DIVE.md) and implementation. It decomposes the formation month into earlier-month and final-five-session components when daily prices are supplied, examines liquidity concentration, and evaluates turnover costs.
+- H02 has a dedicated [short-term reversal protocol](H02_SHORT_TERM_REVERSAL_DEEP_DIVE.md) and implementation. It decomposes the formation month into earlier-month and final-five-session components, compares adjusted closes with optional daily closing midquotes, examines lagged liquidity concentration, and evaluates turnover costs.
 
 Both dashboards support empirical CSV panels but clearly distinguish uploaded-data results from synthetic software calibration.
 
