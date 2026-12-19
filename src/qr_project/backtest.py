@@ -98,7 +98,12 @@ def backtest(
 
     gross = (held * returns).sum(axis=1)
     drifted = _drifted_weights(held, returns, gross)
-    formation_turnover = 0.5 * target.sub(drifted).abs().sum(axis=1)
+    target_cash = 1.0 - target.sum(axis=1)
+    drifted_cash = 1.0 - drifted.sum(axis=1)
+    formation_turnover = 0.5 * (
+        target.sub(drifted).abs().sum(axis=1)
+        + target_cash.sub(drifted_cash).abs()
+    )
     turnover = formation_turnover.shift(1).fillna(0.0)
     costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
@@ -171,7 +176,7 @@ def backtest_long_short(
 
     target = weights.fillna(0.0).astype(float)
     held = target.shift(1).fillna(0.0)
-    missing_held_returns = held.ne(0.0) & ~returns.applymap(pd.notna)
+    missing_held_returns = held.ne(0.0) & ~np.isfinite(returns)
     if missing_held_returns.any().any():
         date, asset = missing_held_returns.stack()[lambda x: x].index[0]
         raise ValueError(
