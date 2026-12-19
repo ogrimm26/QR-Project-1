@@ -8,9 +8,11 @@ def momentum_signal(
 ) -> pd.DataFrame:
     """Compute cumulative momentum, ending skip months before formation.
 
-    At row t, the signal is P[t-skip] / P[t-lookback-skip] - 1.
-    With lookback=12 and skip=1, this is a 12-month return ending one
-    month before the signal date (the conventional 12–1 definition).
+    At row t, the signal is P[t-skip-1] / P[t-lookback-1] - 1.
+    skip=1 omits the most recently completed return month (t-1).
+    With lookback=12 and skip=1, this is the conventional 12–1 signal:
+    the cumulative return from P[t-13] to P[t-2], applied to the
+    subsequent return from t to t+1.
     """
     if lookback < 1:
         raise ValueError("lookback must be positive")
@@ -18,4 +20,4 @@ def momentum_signal(
         raise ValueError("skip cannot be negative")
     if prices.empty or (prices <= 0).any().any():
         raise ValueError("prices must be non-empty and strictly positive")
-    return prices.shift(skip) / prices.shift(lookback + skip) - 1.0
+    return prices.shift(skip + 1) / prices.shift(lookback + 1) - 1.0
