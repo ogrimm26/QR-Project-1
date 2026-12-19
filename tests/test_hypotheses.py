@@ -252,7 +252,7 @@ def test_full_hypothesis_suite_runs_on_synthetic_research_pipeline():
 
     summary, monthly_ic, regimes, signals = run_hypothesis_suite(
         prices, returns, forward_returns(prices), standardized, filings,
-        min_months=24, fdr_q=0.10,
+        min_months=24, fdr_q=0.10, raw_characteristics=raw,
     )
 
     assert len(summary) == 15
