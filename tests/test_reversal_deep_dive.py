@@ -1,0 +1,107 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from qr_project.reversal_deep_dive import (
+    build_h02_signal,
+    evaluate_h02_reversal,
+)
+
+
+def _prices(seed=23, months=72, assets=40):
+    rng = np.random.default_rng(seed)
+    dates = pd.date_range("2012-01-31", periods=months, freq="ME")
+    returns = rng.normal(0.004, 0.06, size=(months, assets))
+    return pd.DataFrame(
+        100 * np.cumprod(1 + returns, axis=0),
+        index=dates,
+        columns=[f"A{i:03d}" for i in range(assets)],
+    )
+
+
+def test_h02_signal_is_negative_previous_calendar_month_return():
+    dates = pd.date_range("2020-01-31", periods=5, freq="ME")
+    prices = pd.DataFrame({"A": [100.0, 110.0, 99.0, 108.9, 120.0]}, index=dates)
+    signal = build_h02_signal(prices)
+    assert signal.loc[dates[2], "A"] == pytest.approx(0.10)
+    assert signal.loc[dates[3], "A"] == pytest.approx(-0.10)
+
+
+def test_h02_prior_month_signal_is_invariant_to_future_prices():
+    prices = _prices()
+    _, base, _, _ = evaluate_h02_reversal(prices, min_assets=10)
+    changed = prices.copy()
+    cutoff = 50
+    changed.iloc[cutoff:] *= np.linspace(1.0, 1.7, len(changed) - cutoff)[:, None]
+    _, altered, _, _ = evaluate_h02_reversal(changed, min_assets=10)
+    pd.testing.assert_frame_equal(base.iloc[:cutoff - 1], altered.iloc[:cutoff - 1])
+
+
+def test_h02_controls_and_liquidity_buckets_are_point_in_time_panels():
+    prices = _prices(assets=60)
+    rng = np.random.default_rng(7)
+    cap = pd.DataFrame(
+        np.exp(rng.normal(10, 1, prices.shape)),
+        index=prices.index, columns=prices.columns,
+    )
+    volume = pd.DataFrame(
+        np.exp(rng.normal(12, 1.5, prices.shape)),
+        index=prices.index, columns=prices.columns,
+    )
+    labels = np.array(["Tech", "Finance", "Health", "Industrial", "Consumer"])
+    industries = pd.DataFrame(
+        np.tile(labels, (len(prices), len(prices.columns) // len(labels))),
+        index=prices.index, columns=prices.columns,
+    )
+    summary, diagnostics, _, _ = evaluate_h02_reversal(
+        prices, market_cap=cap, industries=industries,
+        dollar_volume=volume, min_assets=8, bootstrap_repetitions=100,
+    )
+    for name in (
+        "size_neutral_rank_ic", "industry_neutral_rank_ic",
+        "two_way_neutral_rank_ic", "low_liquidity_rank_ic",
+        "high_liquidity_rank_ic",
+    ):
+        assert name in diagnostics
+    assert summary.loc["Rank Ic", "Role"] == "Primary"
+
+
+def test_h02_daily_split_separates_prior_month_from_final_five_sessions():
+    rng = np.random.default_rng(17)
+    dates = pd.bdate_range("2015-01-01", periods=252 * 4)
+    assets = [f"A{i:03d}" for i in range(30)]
+    daily_returns = rng.normal(0.0002, 0.012, size=(len(dates), len(assets)))
+    daily_prices = pd.DataFrame(
+        100 * np.cumprod(1 + daily_returns, axis=0),
+        index=dates, columns=assets,
+    )
+    monthly_prices = daily_prices.resample("ME").last()
+    _, diagnostics, _, _ = evaluate_h02_reversal(
+        monthly_prices, daily_prices=daily_prices,
+        min_assets=8, bootstrap_repetitions=100,
+    )
+    assert "pre_final_5d_rank_ic" in diagnostics
+    assert "final_5d_rank_ic" in diagnostics
+    assert diagnostics["pre_final_5d_rank_ic"].notna().sum() > 20
+    assert diagnostics["final_5d_rank_ic"].notna().sum() > 20
+
+
+def test_h02_portfolio_is_dollar_neutral_and_costs_reduce_returns():
+    prices = _prices(assets=40)
+    _, _, _, portfolio = evaluate_h02_reversal(
+        prices, min_assets=10, cost_bps=30
+    )
+    active = portfolio["gross_return"].notna()
+    assert (portfolio.loc[active, "net_return"] <= portfolio.loc[active, "gross_return"] + 1e-12).all()
+    assert (portfolio.loc[active, "long_exposure"] - 1.0).abs().max() < 1e-12
+    assert (portfolio.loc[active, "short_exposure"] - 1.0).abs().max() < 1e-12
+    assert (portfolio.loc[active, "turnover"] >= 0).all()
+
+
+def test_h02_rejects_misaligned_controls_and_nonconsecutive_months():
+    prices = _prices()
+    cap = pd.DataFrame(1.0, index=prices.index[:-1], columns=prices.columns)
+    with pytest.raises(ValueError, match="market_cap"):
+        evaluate_h02_reversal(prices, market_cap=cap)
+    with pytest.raises(ValueError, match="consecutive monthly"):
+        evaluate_h02_reversal(prices.drop(index=prices.index[20]))
