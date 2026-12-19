@@ -25,7 +25,7 @@ with st.sidebar:
 st.subheader("Use empirical panels or synthetic calibration")
 st.markdown(
     "Monthly adjusted prices are required. Optional daily adjusted prices allow "
-    "the prior month to be split into its earlier portion and final five trading "
+    "the formation month to be split into its earlier portion and final five trading "
     "sessions. Optional market-cap, industry and dollar-volume panels must be "
     "point-in-time and have the same monthly dates and security columns."
 )
