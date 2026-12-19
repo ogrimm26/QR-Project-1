@@ -180,8 +180,8 @@ def test_long_only_backtest_charges_rebalance_cost_with_new_holdings_return():
     # The switch from A to B is charged in the period B earns its return.
     assert result.loc[dates[2], "gross_return"] == pytest.approx(-0.10)
     expected_switch_turnover = 0.5 * (
-        abs(1.0 - 1.1 / 1.099) + abs(1.0 - 1.0 / 1.099)
-        + abs(1.0 - (1.0 - 1.1 / 1.099))
+        abs(0.0 - 1.1 / 1.099) + abs(1.0 - 0.0)
+        + abs(0.0 - (1.0 - 1.1 / 1.099))
     )
     assert result.loc[dates[2], "turnover"] == pytest.approx(expected_switch_turnover)
     assert result.loc[dates[2], "cost"] == pytest.approx(
