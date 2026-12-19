@@ -48,21 +48,43 @@ def equal_weight_benchmark(
 
 
 
-def _drifted_weights(
-    held: pd.DataFrame, returns: pd.DataFrame, gross_return: pd.Series
-) -> pd.DataFrame:
-    """Mark held risky positions to market and express them as post-return NAV weights.
+def _drift_aware_turnover(
+    target: pd.DataFrame,
+    held: pd.DataFrame,
+    returns: pd.DataFrame,
+    gross_return: pd.Series,
+    cost_bps: float,
+    *,
+    include_cash: bool,
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Compute turnover recursively using post-cost, marked-to-market NAV."""
+    formation_turnover = pd.Series(0.0, index=target.index)
+    turnover = pd.Series(0.0, index=target.index)
+    costs = pd.Series(0.0, index=target.index)
+    net_return = pd.Series(0.0, index=target.index)
 
-    Unheld assets may have missing returns; their contribution is zero. A
-    portfolio with non-positive post-return NAV cannot be rebalanced in this
-    simple fully-funded accounting convention and is rejected.
-    """
-    nav = 1.0 + gross_return
-    if (nav <= 0.0).any():
-        date = nav.index[nav.le(0.0)][0]
-        raise ValueError(f"portfolio NAV is non-positive at {date}")
-    asset_growth = 1.0 + returns.where(held.ne(0.0), 0.0).fillna(0.0)
-    return held.mul(asset_growth).div(nav, axis=0)
+    for position, date in enumerate(target.index):
+        if position:
+            turnover.iloc[position] = formation_turnover.iloc[position - 1]
+        costs.iloc[position] = turnover.iloc[position] * cost_bps / 10_000.0
+        net_return.iloc[position] = gross_return.iloc[position] - costs.iloc[position]
+        nav = 1.0 + net_return.iloc[position]
+        if nav <= 0.0:
+            raise ValueError(f"portfolio NAV is non-positive at {date}")
+
+        held_row = held.iloc[position]
+        asset_growth = (
+            1.0 + returns.iloc[position].where(held_row.ne(0.0), 0.0).fillna(0.0)
+        )
+        drifted = held_row.mul(asset_growth).div(nav)
+        risky_turnover = target.iloc[position].sub(drifted).abs().sum()
+        if include_cash:
+            target_cash = 1.0 - target.iloc[position].sum()
+            drifted_cash = 1.0 - drifted.sum()
+            risky_turnover += abs(target_cash - drifted_cash)
+        formation_turnover.iloc[position] = 0.5 * risky_turnover
+
+    return turnover, costs, net_return
 
 
 def backtest(
@@ -97,20 +119,14 @@ def backtest(
         )
 
     gross = (held * returns).sum(axis=1)
-    drifted = _drifted_weights(held, returns, gross)
-    target_cash = 1.0 - target.sum(axis=1)
-    drifted_cash = 1.0 - drifted.sum(axis=1)
-    formation_turnover = 0.5 * (
-        target.sub(drifted).abs().sum(axis=1)
-        + target_cash.sub(drifted_cash).abs()
+    turnover, costs, net_return = _drift_aware_turnover(
+        target, held, returns, gross, cost_bps, include_cash=True
     )
-    turnover = formation_turnover.shift(1).fillna(0.0)
-    costs = turnover * cost_bps / 10_000.0
     return pd.DataFrame({
         "gross_return": gross,
         "turnover": turnover,
         "cost": costs,
-        "net_return": gross - costs,
+        "net_return": net_return,
     }, index=returns.index)
 
 
@@ -185,17 +201,16 @@ def backtest_long_short(
         )
 
     gross = (held * returns).sum(axis=1)
-    drifted = _drifted_weights(held, returns, gross)
-    formation_turnover = 0.5 * target.sub(drifted).abs().sum(axis=1)
     # Formation at t determines holdings over t -> t+1, so charge the
     # rebalance cost in the same period as the newly formed holdings' return.
-    turnover = formation_turnover.shift(1).fillna(0.0)
-    costs = turnover * cost_bps / 10_000.0
+    turnover, costs, net_return = _drift_aware_turnover(
+        target, held, returns, gross, cost_bps, include_cash=False
+    )
     return pd.DataFrame({
         "gross_return": gross,
         "turnover": turnover,
         "cost": costs,
-        "net_return": gross - costs,
+        "net_return": net_return,
         "long_exposure": held.clip(lower=0.0).sum(axis=1),
         "short_exposure": -held.clip(upper=0.0).sum(axis=1),
         "net_exposure": held.sum(axis=1),
