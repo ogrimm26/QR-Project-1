@@ -84,7 +84,8 @@ def test_terminal_event_sensitivity_uses_adjusted_forward_returns():
     adjusted.iloc[10:15, 0] = np.nan
     adjusted.iloc[10:15, 0] = 0.0
     actions = pd.DataFrame({
-        "date": [dates[10]], "ticker": [assets[0]], "action": ["delisted"],
+        "date": list(dates[10:15]), "ticker": [assets[0]] * 5,
+        "action": ["delisted"] * 5,
     })
     summary, diagnostics, _ = run_market_friction_hypotheses(
         {"momentum_12_1": signal}, raw, adjusted, raw.shift(-1),
