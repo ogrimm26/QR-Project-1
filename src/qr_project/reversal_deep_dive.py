@@ -1,7 +1,7 @@
 """Deep-dive evaluation of H02 short-term reversal.
 
-At formation month t, the primary signal is the negative return from t-2
-month-end to t-1 month-end. It predicts the return from t to t+1. Optional
+At formation month t, the primary signal is the negative return from t-1
+month-end to t month-end. It predicts the return from t to t+1. Optional
 daily prices separate the final five trading sessions from the earlier part
 of the prior month; this is a diagnostic for microstructure contamination,
 not a definitive bid-ask-bounce identification strategy.
@@ -26,7 +26,7 @@ from qr_project.research import quantile_portfolio_returns
 def build_h02_signal(prices: pd.DataFrame) -> pd.DataFrame:
     """Return negative prior-month simple returns at each formation month."""
     _validate_panel(prices)
-    return -(prices.shift(1).div(prices.shift(2)).sub(1.0))
+    return -(prices.div(prices.shift(1)).sub(1.0))
 
 
 def _validate_optional_panel(
@@ -59,8 +59,8 @@ def _daily_reversal_components(
     final_week = pd.DataFrame(np.nan, index=formation_dates, columns=assets)
 
     for date in formation_dates:
-        prior_period = date.to_period("M") - 1
-        base_period = date.to_period("M") - 2
+        prior_period = date.to_period("M")
+        base_period = date.to_period("M") - 1
         prior = by_period.get(prior_period)
         base = by_period.get(base_period)
         if prior is None or base is None or len(prior) < 6 or base.empty:
@@ -150,10 +150,11 @@ def evaluate_h02_reversal(
         _rank_ic(winsor.loc[d], forward.loc[d], min_assets) for d in prices.index
     ]
 
-    # A second-lag reversal signal is a timing placebo/alternative horizon.
-    lag2 = -(prices.shift(2).div(prices.shift(3)).sub(1.0))
-    diagnostics["lag2_reversal_rank_ic"] = [
-        _rank_ic(lag2.loc[d], forward.loc[d], min_assets) for d in prices.index
+    # A one-month-stale signal is a timing diagnostic, not the primary test.
+    stale_signal = -(prices.shift(1).div(prices.shift(2)).sub(1.0))
+    diagnostics["one_month_stale_rank_ic"] = [
+        _rank_ic(stale_signal.loc[d], forward.loc[d], min_assets)
+        for d in prices.index
     ]
 
     if market_cap is not None:
@@ -179,7 +180,7 @@ def evaluate_h02_reversal(
         ]
 
     if dollar_volume is not None:
-        lagged_volume = dollar_volume.shift(1)
+        lagged_volume = dollar_volume
         low_values, high_values = [], []
         for date in prices.index:
             volume = lagged_volume.loc[date].replace([np.inf, -np.inf], np.nan).dropna()
@@ -280,7 +281,7 @@ def evaluate_h02_reversal(
 
     summary = pd.DataFrame(rows).set_index("Metric")
     summary.attrs["primary_test"] = "Mean monthly Spearman rank IC of negative prior-month return"
-    summary.attrs["signal_definition"] = "-(P[t-1] / P[t-2] - 1)"
+    summary.attrs["signal_definition"] = "-(P[t] / P[t-1] - 1)"
     summary.attrs["target_definition"] = "P[t+1] / P[t] - 1"
     summary.attrs["cost_bps"] = cost_bps
     summary.attrs["quantile"] = quantile
