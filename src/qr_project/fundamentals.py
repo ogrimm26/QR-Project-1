@@ -224,7 +224,9 @@ def build_pit_fundamental_characteristics(
                 continue
             latest = asset_filings.iloc[-1]
             market_cap = market_prices.loc[date, asset] * latest["shares_outstanding"]
-            if market_cap > 0:
+            # Negative or zero common equity has no economically meaningful
+            # positive book-to-market ranking; keep it unavailable, not cheap.
+            if market_cap > 0 and pd.notna(latest["book_equity"]) and latest["book_equity"] > 0:
                 output["book_to_market"].loc[date, asset] = (
                     latest["book_equity"] / market_cap
                 )
