@@ -21,7 +21,10 @@ def _validate_panel(prices: pd.DataFrame) -> None:
         raise ValueError("price dates must be sorted and unique")
     if prices.columns.has_duplicates:
         raise ValueError("asset columns must be unique")
-    if (prices.dropna() <= 0).any().any():
+    periods = prices.index.to_period("M").asi8
+    if len(periods) > 1 and not np.all(np.diff(periods) == 1):
+        raise ValueError("prices must have consecutive monthly observations")
+    if (prices.notna() & prices.le(0)).any().any():
         raise ValueError("observed prices must be strictly positive")
 
 
