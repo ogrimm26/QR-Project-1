@@ -48,18 +48,20 @@ def test_future_price_changes_do_not_change_earlier_forecasts():
     )
 
 
-def test_missing_cross_section_is_not_imputed():
+def test_missing_cross_section_is_not_imputed_or_compressed_in_ar1():
     signal, prices = _panels()
-    signal.iloc[-20:, :32] = np.nan
+    signal.iloc[60, :] = np.nan
     _, diagnostics = evaluate_signal_persistence(signal, prices)
-    assert diagnostics["momentum_rank_ic_1m"].iloc[-1] != diagnostics["momentum_rank_ic_1m"].iloc[-1]
+    assert pd.isna(diagnostics["momentum_rank_ic_1m"].iloc[60])
+    assert pd.isna(diagnostics["ar1_forecast"].iloc[61])
 
 
 def test_nonconsecutive_months_and_invalid_configuration_raise():
     signal, prices = _panels()
+    keep = np.r_[0:50, 51:len(prices)]
+    gap_signal = signal.iloc[keep].copy()
+    gap_prices = prices.iloc[keep].copy()
     with pytest.raises(ValueError, match="consecutive"):
-        evaluate_signal_persistence(signal.iloc[1:], prices.iloc[1:].set_axis(
-            prices.index[1:] + pd.offsets.MonthEnd(1)
-        ))
+        evaluate_signal_persistence(gap_signal, gap_prices)
     with pytest.raises(ValueError, match="fdr_q"):
         evaluate_signal_persistence(signal, prices, fdr_q=0)
