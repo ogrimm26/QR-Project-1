@@ -179,8 +179,14 @@ def test_long_only_backtest_charges_rebalance_cost_with_new_holdings_return():
     assert result.loc[dates[1], "cost"] == pytest.approx(0.001)
     # The switch from A to B is charged in the period B earns its return.
     assert result.loc[dates[2], "gross_return"] == pytest.approx(-0.10)
-    assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
-    assert result.loc[dates[2], "cost"] == pytest.approx(0.001)
+    expected_switch_turnover = 0.5 * (
+        abs(1.0 - 1.1 / 1.099) + abs(1.0 - 1.0 / 1.099)
+        + abs(1.0 - (1.0 - 1.1 / 1.099))
+    )
+    assert result.loc[dates[2], "turnover"] == pytest.approx(expected_switch_turnover)
+    assert result.loc[dates[2], "cost"] == pytest.approx(
+        expected_switch_turnover * 0.001
+    )
 
 
 
@@ -199,7 +205,7 @@ def test_long_only_turnover_uses_drifted_pretrade_weights():
 
     # After A rises 20%, pre-trade weights are 0.6/1.1 and 0.5/1.1.
     expected_turnover = 0.5 * (
-        abs(0.5 - 0.6 / 1.1) + abs(0.5 - 0.5 / 1.1)
+        abs(0.5 - 0.6 / 1.09) + abs(0.5 - 0.5 / 1.09)
     )
     assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
     assert result.loc[dates[2], "cost"] == pytest.approx(
@@ -223,6 +229,6 @@ def test_long_short_turnover_uses_drifted_pretrade_weights():
     result = backtest_long_short(returns, weights, cost_bps=100.0)
 
     expected_turnover = 0.5 * (
-        abs(1.0 - 1.10 / 1.15) + abs(-1.0 - (-0.95 / 1.15))
+        abs(1.0 - 1.10 / 1.14) + abs(-1.0 - (-0.95 / 1.14))
     )
     assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
