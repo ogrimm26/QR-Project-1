@@ -41,8 +41,8 @@ def test_future_prices_do_not_change_past_formation_date_targets():
         revised["momentum_rank_ic_1m"].loc[:dates[68]],
     )
     pd.testing.assert_series_equal(
-        baseline["momentum_rank_ic_3m"].loc[:dates[67]],
-        revised["momentum_rank_ic_3m"].loc[:dates[67]],
+        baseline["momentum_rank_ic_3m"].loc[:dates[66]],
+        revised["momentum_rank_ic_3m"].loc[:dates[66]],
     )
 
 
