@@ -11,6 +11,11 @@ from .multifactor import cross_sectional_oos_r2, walk_forward_model_comparison
 from .research import hac_mean_test, information_coefficients
 
 
+ALL_NETWORK_FEATURES = {
+    "peer_momentum", "network_in_strength", "peer_momentum_placebo",
+    "peer_momentum_excess", "peer_momentum_neutralized",
+}
+
 NETWORK_FEATURES = {
     "Raw peer momentum": "peer_momentum",
     "Neutralised peer momentum": "peer_momentum_neutralized",
@@ -50,7 +55,7 @@ def walk_forward_network_ablation(
         if not frame.index.equals(first.index) or not frame.columns.equals(first.columns):
             raise ValueError(f"feature {name!r} has inconsistent axes")
 
-    baseline_names = [name for name in standardized if name not in NETWORK_FEATURES.values()]
+    baseline_names = [name for name in standardized if name not in ALL_NETWORK_FEATURES]
     if not baseline_names:
         raise ValueError("at least one non-network baseline feature is required")
     all_names = baseline_names + list(NETWORK_FEATURES.values())
@@ -78,7 +83,7 @@ def walk_forward_network_ablation(
         except ValueError:
             inference = pd.Series(dtype=float)
         weights = long_short_weights(score, quantile=quantile, gross_exposure=2.0)
-        portfolio = backtest_long_short(target, weights, cost_bps=cost_bps)
+        # Formation-date t weights earn the forward return formed at t, so shift the\n        # forward-return panel one row to align it with the holding period.\n        portfolio_returns = target.shift(1)\n        portfolio = backtest_long_short(portfolio_returns, weights, cost_bps=cost_bps)
         active = weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
         net = portfolio["net_return"].where(active).dropna()
         stats = performance_summary(net) if len(net) >= 2 else pd.Series(dtype=float)
