@@ -43,8 +43,8 @@ def _daily_reversal_components(
     assets: pd.Index,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build prior-month reversal excluding/including its final five sessions."""
-    if not isinstance(daily_prices.index, pd.DatetimeIndex):
-        raise ValueError("daily_prices must have a DatetimeIndex")
+    if daily_prices.empty or not isinstance(daily_prices.index, pd.DatetimeIndex):
+        raise ValueError("daily_prices must be a non-empty panel with a DatetimeIndex")
     if not daily_prices.index.is_monotonic_increasing or daily_prices.index.has_duplicates:
         raise ValueError("daily price dates must be sorted and unique")
     if not daily_prices.columns.equals(assets):
@@ -201,6 +201,23 @@ def evaluate_h02_reversal(
         diagnostics["high_liquidity_rank_ic"] = high_values
 
     if daily_prices is not None:
+        if not daily_prices.index.is_monotonic_increasing or daily_prices.index.has_duplicates:
+            raise ValueError("daily price dates must be sorted and unique")
+        if not daily_prices.columns.equals(prices.columns):
+            raise ValueError("daily_prices must have the same asset columns as prices")
+        daily_monthly_close = daily_prices.groupby(
+            daily_prices.index.to_period("M")
+        ).last()
+        monthly_by_period = prices.copy()
+        monthly_by_period.index = monthly_by_period.index.to_period("M")
+        common_periods = monthly_by_period.index.intersection(daily_monthly_close.index)
+        left = monthly_by_period.loc[common_periods].to_numpy(dtype=float)
+        right = daily_monthly_close.loc[common_periods].to_numpy(dtype=float)
+        if not np.isclose(left, right, rtol=1e-4, atol=1e-8, equal_nan=True).all():
+            raise ValueError(
+                "daily_prices month-end closes must match monthly prices; "
+                "check adjusted-price basis and corporate-action handling"
+            )
         pre_final_week, final_week = _daily_reversal_components(
             daily_prices, prices.index, prices.columns
         )
