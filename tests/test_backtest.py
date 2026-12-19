@@ -109,9 +109,15 @@ def test_long_short_backtest_uses_prior_weights_and_charges_initial_deployment()
     assert result.loc[dates[0], "gross_return"] == pytest.approx(0.0)
     assert result.loc[dates[1], "gross_return"] == pytest.approx(0.15)
     assert result.loc[dates[0], "turnover"] == pytest.approx(0.0)
-    assert result.loc[dates[1], "turnover"] == pytest.approx(1.0)
-    assert result.loc[dates[1], "cost"] == pytest.approx(0.001)
-    assert result.loc[dates[1], "net_return"] == pytest.approx(0.149)
+    # The long and short legs drift relative to NAV after their returns.
+    expected_turnover = 0.5 * (
+        abs(1.0 - 1.10 / 1.15) + abs(-1.0 - (-0.95 / 1.15))
+    )
+    assert result.loc[dates[1], "turnover"] == pytest.approx(expected_turnover)
+    assert result.loc[dates[1], "cost"] == pytest.approx(expected_turnover * 0.001)
+    assert result.loc[dates[1], "net_return"] == pytest.approx(
+        0.15 - expected_turnover * 0.001
+    )
     assert result.loc[dates[1], "net_exposure"] == pytest.approx(0.0)
     assert result.loc[dates[1], "gross_exposure"] == pytest.approx(2.0)
 
@@ -180,3 +186,48 @@ def test_long_only_backtest_charges_rebalance_cost_with_new_holdings_return():
     assert result.loc[dates[2], "gross_return"] == pytest.approx(0.05)
     assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
     assert result.loc[dates[2], "cost"] == pytest.approx(0.001)
+
+
+
+def test_long_only_turnover_uses_drifted_pretrade_weights():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    weights = pd.DataFrame(
+        {"A": [0.5, 0.5, 0.5], "B": [0.5, 0.5, 0.5]},
+        index=dates,
+    )
+    returns = pd.DataFrame(
+        {"A": [0.0, 0.20, 0.0], "B": [0.0, 0.00, 0.0]},
+        index=dates,
+    )
+
+    result = backtest(returns, weights, cost_bps=100.0)
+
+    # After A rises 20%, pre-trade weights are 0.6/1.1 and 0.5/1.1.
+    expected_turnover = 0.5 * (
+        abs(0.5 - 0.6 / 1.1) + abs(0.5 - 0.5 / 1.1)
+    )
+    assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
+    assert result.loc[dates[2], "cost"] == pytest.approx(
+        expected_turnover * 0.01
+    )
+
+
+def test_long_short_turnover_uses_drifted_pretrade_weights():
+    from qr_project.backtest import backtest_long_short
+
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    weights = pd.DataFrame(
+        {"LONG": [1.0, 1.0, 1.0], "SHORT": [-1.0, -1.0, -1.0]},
+        index=dates,
+    )
+    returns = pd.DataFrame(
+        {"LONG": [0.0, 0.10, 0.0], "SHORT": [0.0, -0.05, 0.0]},
+        index=dates,
+    )
+
+    result = backtest_long_short(returns, weights, cost_bps=100.0)
+
+    expected_turnover = 0.5 * (
+        abs(1.0 - 1.10 / 1.15) + abs(-1.0 - (-0.95 / 1.15))
+    )
+    assert result.loc[dates[2], "turnover"] == pytest.approx(expected_turnover)
