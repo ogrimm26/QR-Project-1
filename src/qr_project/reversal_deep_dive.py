@@ -214,12 +214,22 @@ def evaluate_h02_reversal(
             raise ValueError("daily price dates must be sorted and unique")
         if not daily_prices.columns.equals(prices.columns):
             raise ValueError("daily_prices must have the same asset columns as prices")
-        daily_monthly_close = daily_prices.groupby(
-            daily_prices.index.to_period("M")
-        ).last()
+        daily_periods = daily_prices.index.to_period("M")
+        daily_monthly_close = daily_prices.groupby(daily_periods).last()
+        daily_last_dates = pd.Series(
+            daily_prices.index, index=daily_periods
+        ).groupby(level=0).last()
         monthly_by_period = prices.copy()
+        monthly_dates = monthly_by_period.index.copy()
         monthly_by_period.index = monthly_by_period.index.to_period("M")
         common_periods = monthly_by_period.index.intersection(daily_monthly_close.index)
+        for period in common_periods:
+            if daily_last_dates.loc[period] > monthly_dates[
+                monthly_by_period.index.get_loc(period)
+            ]:
+                raise ValueError(
+                    "monthly formation date precedes daily observations in that month"
+                )
         left = monthly_by_period.loc[common_periods].to_numpy(dtype=float)
         right = daily_monthly_close.loc[common_periods].to_numpy(dtype=float)
         if not np.isclose(left, right, rtol=1e-4, atol=1e-8, equal_nan=True).all():
