@@ -148,11 +148,11 @@ with left:
     st.plotly_chart(fig, use_container_width=True)
 with right:
     columns = [c for c in (
-        "rank_ic", "winsorized_rank_ic", "lag2_reversal_rank_ic"
+        "rank_ic", "winsorized_rank_ic", "one_month_stale_rank_ic"
     ) if c in diagnostics]
     fig = px.line(
         diagnostics[columns].rolling(12, min_periods=6).mean(),
-        title="Primary signal versus sensitivity variants",
+        title="Current-month reversal versus stale-signal diagnostic",
         labels={"value": "Rank IC", "index": "Formation month"},
     )
     st.plotly_chart(fig, use_container_width=True)
