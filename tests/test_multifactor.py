@@ -19,8 +19,8 @@ def test_characteristics_are_lagged_and_have_expected_signs():
     raw = build_characteristics(prices)
     assert raw["momentum_6_1"].loc[dates[8], "up"] > 0
     assert raw["momentum_6_1"].loc[dates[8], "down"] < 0
-    # At t=13, 12-1 uses P[t-1]/P[t-13], not P[t]/P[t-12].
-    expected = prices.loc[dates[12], "up"] / prices.loc[dates[0], "up"] - 1
+    # At t=13, conventional 12-1 skips month t-1: P[t-2]/P[t-13].
+    expected = prices.loc[dates[11], "up"] / prices.loc[dates[0], "up"] - 1
     assert raw["momentum_12_1"].loc[dates[13], "up"] == pytest.approx(expected)
 
 
