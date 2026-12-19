@@ -159,3 +159,24 @@ def test_synthetic_filings_have_stable_industry_codes_per_asset():
     filings = generate_synthetic_filings(prices, seed=55)
     assert "sic" in filings
     assert filings.groupby("asset")["sic"].nunique().max() == 1
+
+
+def test_asset_growth_matches_fiscal_period_about_one_year_prior_not_row_offset():
+    date = pd.Timestamp("2021-05-31")
+    prices = pd.DataFrame({"A": [10.0]}, index=pd.DatetimeIndex([date]))
+    # Deliberately omit one quarter; a positional -5 row would use an older
+    # period than the intended prior-year comparison.
+    periods = pd.to_datetime([
+        "2019-03-31", "2019-06-30", "2019-12-31",
+        "2020-03-31", "2020-06-30", "2020-09-30",
+        "2020-12-31", "2021-03-31",
+    ])
+    rows = []
+    for i, period in enumerate(periods):
+        rows.append(_filing(
+            period, period + pd.Timedelta(days=20), 50.0,
+            assets=100.0 + 10.0 * i,
+        ))
+    signals = build_pit_fundamental_characteristics(prices, pd.DataFrame(rows))
+    # 2021-03-31 is compared with 2020-03-31 (365 days), not row[-5].
+    assert signals["asset_growth"].iloc[0, 0] == pytest.approx(-(170.0 / 130.0 - 1.0))
