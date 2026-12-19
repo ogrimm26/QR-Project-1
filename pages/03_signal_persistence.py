@@ -1,6 +1,4 @@
 """Dashboard for out-of-sample momentum signal persistence H28-H30."""
-import numpy as np
-import pandas as pd
 import plotly.express as px
 import streamlit as st
 
