@@ -203,6 +203,27 @@ with right:
     )
     st.plotly_chart(fig, use_container_width=True)
 
+st.subheader("Trading-cost sensitivity")
+cost_sweep = pd.DataFrame({
+    f"{bps} bps": (
+        1 + (
+            portfolio["gross_return"]
+            - portfolio["turnover"].fillna(0.0) * bps / 10_000.0
+        ).fillna(0.0)
+    ).cumprod()
+    for bps in (0, 10, 20, 50, 100)
+})
+fig = px.line(
+    cost_sweep,
+    title="Cumulative wealth under proportional one-way cost scenarios",
+    labels={"value": "Growth of 1 unit", "index": "Formation month"},
+)
+st.plotly_chart(fig, use_container_width=True)
+st.caption(
+    "Cost curves are transparent bps scenarios applied to measured one-way "
+    "turnover. They are not estimated effective spreads or market-impact costs."
+)
+
 st.subheader("Interpretation")
 st.markdown(
     """
