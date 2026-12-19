@@ -317,3 +317,14 @@ H22–H24 evaluate the canonical point-in-time 12–1 momentum signal against fu
 - **H24 — Forward-horizon sensitivity:** estimates mean cross-sectional rank IC for cumulative 1-, 3-, and 6-month forward returns. The 3- and 6-month targets overlap across formation dates; HAC lag lengths are at least horizon minus one (2 and 5 months, respectively). These overlapping horizon results are not independent.
 
 The five predeclared tests (H22, H23, and the three H24 horizons) share one Benjamini–Hochberg correction. The rolling 36-month IC is descriptive; it is not an additional inferential test. A cumulative multi-month return is measured from the formation-date price to the price at the horizon, so it includes intervening months and is not a sequence of independent monthly observations. Synthetic results validate implementation only and are not empirical market evidence.
+
+
+### Phase I — Out-of-sample signal persistence (H28–H30)
+
+This phase asks whether a factor's historical predictive efficacy contains information about its next-period efficacy, rather than merely documenting historical instability.
+
+- **H28 — First-order IC persistence:** regress current monthly 12–1 momentum rank IC on the prior month's realised rank IC using Newey–West HAC errors.
+- **H29 — Trailing-state persistence:** test whether the trailing 12-month mean rank IC, computed strictly through the prior month, predicts current rank IC.
+- **H30 — Forecast value:** compare an expanding-window AR(1) forecast of next month's rank IC with an expanding historical-mean benchmark. Report the out-of-sample R-squared and HAC inference on the benchmark-minus-model squared-error differential.
+
+Forecasts are made before the target month's forward returns are observed. Missing IC months remain missing and are never compressed into adjacent observations when constructing AR(1) pairs. H28–H30 share one Benjamini–Hochberg family. The suite reports forecast skill, not a security-selection strategy; a forecast of aggregate IC does not by itself establish tradable timing value. Synthetic calibration is software validation only.
