@@ -33,7 +33,8 @@ def test_company_facts_preserves_filing_date_and_accession_vintage():
     assert result.loc[0, "available_date"] == pd.Timestamp("2023-05-02")
     assert result.loc[0, "fiscal_period_end"] == pd.Timestamp("2023-03-31")
     assert result.loc[0, "total_debt"] == pytest.approx(20.0)
-    assert result.loc[0, "book_equity"] == pytest.approx(50.0)\n    assert result.loc[0, "sic"] == 7372
+    assert result.loc[0, "book_equity"] == pytest.approx(50.0)
+    assert result.loc[0, "sic"] == 7372
 
 
 def test_company_facts_rejects_incomplete_required_concepts():
