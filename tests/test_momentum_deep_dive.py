@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qr_project.momentum_deep_dive import evaluate_h01_momentum
+from qr_project.momentum_deep_dive import build_h01_signal, evaluate_h01_momentum
 
 
 def _prices(seed=11, months=96, assets=30):
@@ -19,16 +19,10 @@ def _prices(seed=11, months=96, assets=30):
 def test_h01_uses_conventional_skip_month_definition():
     dates = pd.date_range("2010-01-31", periods=20, freq="ME")
     prices = pd.DataFrame({"A": np.arange(100.0, 120.0)}, index=dates)
-    summary, diagnostics, _, _ = evaluate_h01_momentum(
-        prices, min_assets=5, bootstrap_repetitions=100
-    )
+    signal = build_h01_signal(prices)
     expected = prices.loc[dates[11], "A"] / prices.loc[dates[0], "A"] - 1
-    # A one-asset panel is insufficient for rank IC, but the documented
-    # definition is exposed in summary metadata and validated by the signal
-    # construction's first eligible observation date.
-    assert summary.attrs["signal_definition"] == "P[t-2] / P[t-13] - 1"
-    assert diagnostics["eligible_assets"].loc[dates[13]] == 0
-    assert expected > 0
+    assert signal.loc[dates[13], "A"] == pytest.approx(expected)
+    assert pd.isna(signal.loc[dates[12], "A"])
 
 
 def test_h01_is_invariant_to_future_price_changes_for_earlier_diagnostics():
@@ -79,6 +73,7 @@ def test_h01_portfolio_costs_reduce_returns_and_preserve_dollar_neutrality():
     assert (portfolio.loc[active, "long_exposure"] - 1.0).abs().max() < 1e-12
     assert (portfolio.loc[active, "short_exposure"] - 1.0).abs().max() < 1e-12
     assert (portfolio.loc[active, "turnover"] >= 0).all()
+    assert portfolio.loc[:prices.index[12], "net_return"].isna().all()
 
 
 def test_h01_rejects_misaligned_controls_and_invalid_prices():
