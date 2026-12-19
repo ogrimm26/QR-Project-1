@@ -71,3 +71,31 @@ def test_hac_mean_test_rejects_invalid_lag_configuration():
 
     with pytest.raises(ValueError, match="max_lags"):
         hac_mean_test(series, max_lags=10)
+
+
+
+def test_forward_returns_reject_nonpositive_or_infinite_observed_prices():
+    with pytest.raises(ValueError, match="finite and strictly positive"):
+        forward_returns(pd.DataFrame({"A": [100.0, 0.0, 101.0]}))
+    with pytest.raises(ValueError, match="finite and strictly positive"):
+        forward_returns(pd.DataFrame({"A": [100.0, np.inf, 101.0]}))
+
+
+def test_information_coefficients_treat_infinities_as_missing():
+    dates = pd.date_range("2024-01-31", periods=1, freq="ME")
+    signal = pd.DataFrame([[1.0, 2.0, np.inf, 4.0]], index=dates, columns=list("ABCD"))
+    returns = pd.DataFrame([[0.1, 0.2, 0.3, np.inf]], index=dates, columns=list("ABCD"))
+
+    result = information_coefficients(signal, returns)
+
+    assert result.loc[dates[0], "IC"] == pytest.approx(1.0)
+    assert result.loc[dates[0], "Rank IC"] == pytest.approx(1.0)
+
+
+def test_hac_mean_test_ignores_infinite_values_as_missing():
+    values = pd.Series([0.1, 0.2, np.inf, -np.inf, 0.3, 0.4, 0.5, 0.6])
+
+    result = hac_mean_test(values, max_lags=1)
+
+    assert result["observations"] == 6
+    assert np.isfinite(result["p_value"])
