@@ -26,7 +26,7 @@ The return window is the most recently completed calendar month, from month-end 
 R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
 \]
 
-A high score denotes a prior-month loser. A positive cross-sectional rank IC means those prior losers tend to outperform over the next holding month.
+A high score denotes a loser in the latest completed month. A positive cross-sectional rank IC means those latest-month losers tend to outperform over the next holding month.
 
 The primary signal deliberately differs from H01. H01 uses a conventional 12–1 momentum window that skips the latest completed month t; H02 uses that latest completed month's return. This is not a contradiction: the hypotheses target different horizons and economic mechanisms.
 
@@ -50,7 +50,7 @@ Prior losers may be distressed, volatile, or exposed to changing market beta. A 
 
 ## Predeclared primary hypothesis
 
-- **Alternative:** the mean monthly cross-sectional Spearman rank IC of negative prior-month return for next-month returns is positive.
+- **Alternative:** the mean monthly cross-sectional Spearman rank IC of negative latest-completed-month return for next-month returns is positive.
 - **Null:** the mean rank IC is non-positive.
 - **Primary statistic:** the time-series mean of monthly cross-sectional rank ICs.
 - **Inference:** Newey–West HAC mean test with missing calendar months preserved, plus a six-month circular moving-block bootstrap confidence interval.
@@ -63,7 +63,7 @@ All other signal variants and conditional analyses below are predeclared diagnos
 
 ### 1. Raw versus winsorised signal
 
-The primary signal uses raw negative prior-month returns. A 1st/99th percentile cross-sectional winsorisation is a sensitivity check for extreme observations. Large differences indicate that a small number of extreme return observations may dominate the measured relationship.
+The primary signal uses the raw negative return ending at formation month t. A 1st/99th percentile cross-sectional winsorisation is a sensitivity check for extreme observations. Large differences indicate that a small number of extreme return observations may dominate the measured relationship.
 
 ### 2. Alternative lag
 
@@ -81,7 +81,7 @@ This is not a bid–ask spread measure. Dollar volume is an imperfect liquidity 
 
 ### 5. Within-month daily decomposition
 
-When daily adjusted prices are supplied, decompose the prior calendar month's return into:
+When daily adjusted prices are supplied, decompose the formation month's return into:
 
 - **Earlier-month component:** return from the previous month-end (t−1) to the close five trading sessions before formation month's final session.
 - **Final-five-session component:** return from that pre-final-five close to the formation month's last observed close (t).
