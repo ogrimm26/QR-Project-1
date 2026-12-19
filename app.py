@@ -25,7 +25,7 @@ from qr_project.multifactor import (
 from qr_project.network import build_network_characteristics
 from qr_project.hypotheses import SIGNAL_SPECS, run_hypothesis_suite
 from qr_project.fundamentals import (
-    build_pit_fundamental_characteristics, generate_synthetic_filings,
+    build_pit_fundamental_characteristics, build_pit_neutralization_panels,\n    generate_synthetic_filings,
 )
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings
 from qr_project.sharadar import (
@@ -249,6 +249,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         prices, filings, market_prices=market_prices
     )
     raw_characteristics.update(fundamental_characteristics)
+    market_cap_panel, industry_panel = build_pit_neutralization_panels(
+        prices, filings, market_prices=market_prices
+    )
     network_returns = (
         returns if universe_mask is None else returns.where(universe_mask)
     )
@@ -259,6 +262,10 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         n_neighbors=5,
         min_observations=24,
         min_correlation=0.05,
+        market_cap=market_cap_panel,
+        industry_labels=industry_panel,
+        placebo_repeats=8,
+        random_state=int(seed),
     )
     raw_characteristics.update(network_characteristics)
     if universe_mask is not None:
@@ -521,10 +528,19 @@ with tab_multi:
         "own 12–1 momentum using only edges estimated from earlier observations. "
         "This is a predictive network, not a causal graph."
     )
+    network_feature_names = [
+        "peer_momentum", "network_in_strength", "peer_momentum_placebo",
+        "peer_momentum_excess", "peer_momentum_neutralized",
+    ]
     network_ic = pd.DataFrame({
         name: information_coefficients(standardized[name], realised)["Rank IC"]
-        for name in ("peer_momentum", "network_in_strength")
+        for name in network_feature_names
     })
+    placebo_spread_ic = (
+        network_ic["peer_momentum"] - network_ic["peer_momentum_placebo"]
+    )
+    industry_coverage = int(industry_panel.notna().any(axis=1).sum())
+    size_coverage = int(market_cap_panel.notna().any(axis=1).sum())
     n1, n2, n3 = st.columns(3)
     peer_ic = network_ic["peer_momentum"].dropna()
     n1.metric(
@@ -538,6 +554,24 @@ with tab_multi:
     n3.metric(
         "Network feature months",
         f"{int(network_ic.notna().any(axis=1).sum())}",
+    )
+    n4, n5 = st.columns(2)
+    spread_valid = placebo_spread_ic.dropna()
+    n4.metric(
+        "Peer vs placebo IC spread",
+        f"{spread_valid.mean():.3f}" if not spread_valid.empty else "N/A",
+        help="Mean monthly rank-IC difference between observed peer momentum and the degree-matched placebo.",
+    )
+    n5.metric(
+        "SIC industry coverage",
+        f"{industry_coverage} / {len(industry_panel)} months",
+        help="Industry fixed effects are included only when point-in-time SIC data are available. Sharadar currently supplies no SIC field in this adapter.",
+    )
+    st.caption(
+        f"Point-in-time size coverage: {size_coverage} months. The neutralised signal "
+        "is the observed-minus-placebo peer score residualised against own momentum, "
+        "log market capitalisation and SIC industry fixed effects where available. "
+        "Degree-matched placebos preserve every node's in-degree and out-degree."
     )
     fig = px.line(
         network_ic, x=network_ic.index, y=network_ic.columns,
