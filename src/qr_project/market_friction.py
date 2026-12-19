@@ -1,0 +1,284 @@
+"""Market-friction hypotheses: liquidity, capacity, and terminal-event sensitivity.
+
+The module deliberately separates observable liquidity inputs from proxies.
+ADV is built from daily unadjusted close times volume and sampled as of each
+formation date. Capacity constraints are applied to formation weights using
+only that date's trailing ADV.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from scipy.stats import spearmanr
+
+from qr_project.backtest import backtest_long_short, long_short_weights
+from qr_project.hypotheses import SIGNAL_SPECS, _bh_adjust, _hac_mean_irregular
+from qr_project.metrics import performance_summary
+from qr_project.research import information_coefficients
+
+
+def build_monthly_adv(
+    daily_dollar_volume: pd.DataFrame,
+    formation_dates: pd.DatetimeIndex,
+    assets: pd.Index,
+    *,
+    window: int = 63,
+    min_observations: int = 20,
+) -> pd.DataFrame:
+    """Build trailing average daily dollar volume known at each formation date."""
+    if daily_dollar_volume.empty:
+        raise ValueError("daily dollar-volume panel cannot be empty")
+    if window < 1 or not 1 <= min_observations <= window:
+        raise ValueError("invalid ADV window configuration")
+    if not isinstance(daily_dollar_volume.index, pd.DatetimeIndex):
+        raise ValueError("daily dollar-volume index must be a DatetimeIndex")
+    if not daily_dollar_volume.index.is_monotonic_increasing:
+        daily_dollar_volume = daily_dollar_volume.sort_index()
+    if daily_dollar_volume.index.has_duplicates:
+        raise ValueError("daily dollar-volume dates must be unique")
+    panel = daily_dollar_volume.reindex(columns=assets).apply(pd.to_numeric, errors="coerce")
+    panel = panel.where(np.isfinite(panel) & panel.ge(0.0))
+    output = pd.DataFrame(np.nan, index=formation_dates, columns=assets)
+    for date in formation_dates:
+        history = panel.loc[panel.index <= date].tail(window)
+        counts = history.notna().sum(axis=0)
+        means = history.mean(axis=0)
+        output.loc[date] = means.where(counts >= min_observations)
+    return output
+
+
+def cap_dollar_neutral_weights(
+    weights: pd.DataFrame,
+    adv: pd.DataFrame,
+    *,
+    capital: float = 10_000_000.0,
+    participation_rate: float = 0.05,
+    trading_days: int = 21,
+) -> pd.DataFrame:
+    """Cap each position at participation_rate × ADV × trading_days.
+
+    Long and short sleeves are scaled to the smaller surviving gross exposure,
+    preserving dollar neutrality without levering a constrained sleeve back up.
+    Missing ADV means the asset is not investable in this capacity experiment.
+    """
+    if capital <= 0 or trading_days < 1 or not 0 < participation_rate <= 1:
+        raise ValueError("invalid capital or participation configuration")
+    if not weights.index.equals(adv.index) or not weights.columns.equals(adv.columns):
+        raise ValueError("weights and ADV must have identical axes")
+    max_weight = adv.clip(lower=0.0) * (participation_rate * trading_days) / capital
+    capped = weights.where(adv.notna(), 0.0).clip(
+        lower=-np.inf, upper=np.inf
+    )
+    capped = np.sign(capped) * np.minimum(capped.abs(), max_weight.fillna(0.0))
+    for date in weights.index:
+        row = capped.loc[date]
+        long_gross = float(row.clip(lower=0.0).sum())
+        short_gross = float(-row.clip(upper=0.0).sum())
+        matched = min(long_gross, short_gross)
+        if long_gross > 0:
+            row.loc[row > 0] *= matched / long_gross
+        if short_gross > 0:
+            row.loc[row < 0] *= matched / short_gross
+        capped.loc[date] = row
+    return capped
+
+
+def _rank_ic_by_liquidity(
+    signal: pd.DataFrame, target: pd.DataFrame, adv: pd.DataFrame,
+    *, bucket_fraction: float = 1.0 / 3.0, min_assets: int = 5,
+) -> tuple[pd.Series, pd.Series]:
+    low_values, high_values = [], []
+    for date in signal.index:
+        sample = pd.concat({
+            "signal": signal.loc[date],
+            "target": target.loc[date],
+            "adv": adv.loc[date],
+        }, axis=1).replace([np.inf, -np.inf], np.nan).dropna()
+        if len(sample) < 3 * min_assets:
+            low_values.append(np.nan)
+            high_values.append(np.nan)
+            continue
+        low_cut = sample["adv"].quantile(bucket_fraction)
+        high_cut = sample["adv"].quantile(1.0 - bucket_fraction)
+        low = sample.loc[sample["adv"] <= low_cut]
+        high = sample.loc[sample["adv"] >= high_cut]
+        def rank_ic(frame):
+            if len(frame) < min_assets or frame["signal"].nunique() < 2 or frame["target"].nunique() < 2:
+                return np.nan
+            return float(spearmanr(frame["signal"], frame["target"]).statistic)
+        low_values.append(rank_ic(low))
+        high_values.append(rank_ic(high))
+    return (
+        pd.Series(low_values, index=signal.index, name="Low-ADV rank IC"),
+        pd.Series(high_values, index=signal.index, name="High-ADV rank IC"),
+    )
+
+
+def _terminal_event_mask(actions: pd.DataFrame) -> pd.Series:
+    if actions.empty or not {"action", "date"}.issubset(actions.columns):
+        return pd.Series(dtype=bool)
+    terminal = {
+        "delisted", "regulatorydelisting", "voluntarydelisting",
+        "bankruptcyliquidation", "acquisitionby", "acquisitioncash",
+        "acquisitionstock", "acquisitionelectcash", "acquisitionelectstock",
+        "mergerto",
+    }
+    return actions["action"].astype(str).str.lower().isin(terminal)
+
+
+def run_market_friction_hypotheses(
+    signals: dict[str, pd.DataFrame],
+    raw_returns: pd.DataFrame,
+    adjusted_returns: pd.DataFrame,
+    forward_returns: pd.DataFrame,
+    adv: pd.DataFrame | None,
+    corporate_actions: pd.DataFrame | None = None,
+    *,
+    min_months: int = 24,
+    fdr_q: float = 0.10,
+    capital: float = 10_000_000.0,
+    participation_rate: float = 0.05,
+    trading_days: int = 21,
+    cost_bps: float = 10.0,
+    quantile: float = 0.20,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Evaluate H16-H18; unavailable required data is reported as insufficient."""
+    if min_months < 5 or not 0 < fdr_q <= 1:
+        raise ValueError("invalid inference configuration")
+    for frame in (raw_returns, adjusted_returns, forward_returns):
+        if not frame.index.equals(raw_returns.index) or not frame.columns.equals(raw_returns.columns):
+            raise ValueError("return panels must have identical axes")
+    if not 0 < quantile <= 0.5 or cost_bps < 0:
+        raise ValueError("invalid portfolio configuration")
+    if adv is not None and (
+        not adv.index.equals(raw_returns.index) or not adv.columns.equals(raw_returns.columns)
+    ):
+        raise ValueError("ADV must have the same axes as returns")
+
+    rows = []
+    p_values = []
+    diagnostics: dict[str, pd.DataFrame] = {}
+
+    # H16: compare predictive rank IC in the least- and most-liquid thirds.
+    low_ic = high_ic = pd.Series(dtype=float)
+    h16_test = pd.Series(dtype=float)
+    if adv is not None and "momentum_12_1" in signals:
+        low_ic, high_ic = _rank_ic_by_liquidity(
+            signals["momentum_12_1"], forward_returns, adv
+        )
+        difference = (low_ic - high_ic).dropna()
+        if len(difference) >= 5:
+            h16_test = _hac_mean_irregular(difference)
+    h16_effect = float(h16_test.get("mean", np.nan))
+    h16_p = float(h16_test.get("p_value", np.nan))
+    p_values.append(h16_p)
+    diagnostics["H16"] = pd.DataFrame({
+        "low_adv_rank_ic": low_ic,
+        "high_adv_rank_ic": high_ic,
+        "low_minus_high": low_ic - high_ic,
+    })
+    rows.append({
+        "ID": "H16", "Hypothesis": "Momentum predictability is stronger in less-liquid stocks",
+        "Effect": h16_effect, "HAC t-stat": float(h16_test.get("t_stat", np.nan)),
+        "p-value": h16_p, "Months": int(h16_test.get("observations", 0)),
+        "Test": "Low-ADV minus high-ADV momentum rank IC",
+        "Status": "Pending", "Detail": "Positive effect is consistent with stronger predictability in the least-liquid tercile.",
+    })
+
+    # H17: compare factor rankings before and after an explicit ADV participation cap.
+    gross_sharpes, capped_sharpes = {}, {}
+    if adv is not None:
+        for code, _, key, expected, _ in SIGNAL_SPECS:
+            if key not in signals:
+                continue
+            oriented = signals[key] * expected
+            weights = long_short_weights(oriented, quantile=quantile, gross_exposure=2.0)
+            capped_weights = cap_dollar_neutral_weights(
+                weights, adv, capital=capital,
+                participation_rate=participation_rate, trading_days=trading_days,
+            )
+            gross_bt = backtest_long_short(raw_returns, weights, cost_bps=cost_bps)
+            capped_bt = backtest_long_short(adjusted_returns, capped_weights, cost_bps=cost_bps)
+            gross_series = gross_bt["net_return"].dropna()
+            capped_series = capped_bt["net_return"].dropna()
+            if len(gross_series) >= 2:
+                gross_sharpes[code] = float(performance_summary(gross_series)["Sharpe Ratio"])
+            if len(capped_series) >= 2:
+                capped_sharpes[code] = float(performance_summary(capped_series)["Sharpe Ratio"])
+        common_codes = sorted(set(gross_sharpes).intersection(capped_sharpes))
+    else:
+        common_codes = []
+    if len(common_codes) >= 3:
+        gross_rank = pd.Series(gross_sharpes).loc[common_codes].rank(ascending=False)
+        capped_rank = pd.Series(capped_sharpes).loc[common_codes].rank(ascending=False)
+        rank_corr = float(gross_rank.corr(capped_rank, method="spearman"))
+        gross_top = str(gross_rank.idxmin())
+        capped_top = str(capped_rank.idxmin())
+        rank_changed = gross_top != capped_top
+        h17_status = "Ranking changed" if rank_changed else "Ranking stable"
+        h17_months = min(
+            int(gross_rank.notna().sum()), int(capped_rank.notna().sum())
+        )
+    else:
+        rank_corr, gross_top, capped_top = np.nan, "", ""
+        h17_status, h17_months = "Insufficient evidence", 0
+    rows.append({
+        "ID": "H17", "Hypothesis": "Capacity constraints change factor-strategy rankings",
+        "Effect": rank_corr, "HAC t-stat": np.nan, "p-value": np.nan,
+        "Months": h17_months, "Test": "Spearman rank correlation of gross/net factor Sharpe",
+        "Status": h17_status,
+        "Detail": (
+            f"Top gross: {gross_top or 'n/a'}; top capacity-adjusted: {capped_top or 'n/a'}. "
+            f"Assumptions: USD {capital:,.0f} NAV, {participation_rate:.1%} of ADV, "
+            f"{trading_days} trading days."
+        ),
+    })
+    diagnostics["H17"] = pd.DataFrame({
+        "Gross Sharpe": pd.Series(gross_sharpes),
+        "Capacity-adjusted Sharpe": pd.Series(capped_sharpes),
+    })
+
+    # H18: quantify how event-aware terminal returns alter the momentum IC series.
+    actions = corporate_actions if corporate_actions is not None else pd.DataFrame()
+    terminal = _terminal_event_mask(actions)
+    raw_forward = raw_returns.shift(-1)
+    adjusted_forward = adjusted_returns.shift(-1)
+    raw_ic = information_coefficients(signals["momentum_12_1"], raw_forward)["Rank IC"]
+    adjusted_ic = information_coefficients(signals["momentum_12_1"], adjusted_forward)["Rank IC"]
+    changed = (adjusted_forward - raw_forward).abs().gt(1e-12)
+    affected_months = int(changed.any(axis=1).sum())
+    h18_difference = (adjusted_ic - raw_ic).where(changed.any(axis=1)).dropna()
+    h18_test = pd.Series(dtype=float)
+    if terminal.any() and affected_months and len(h18_difference) >= 5:
+        h18_test = _hac_mean_irregular(h18_difference)
+    h18_effect = float(h18_test.get("mean", np.nan))
+    h18_p = float(h18_test.get("p_value", np.nan))
+    p_values.append(h18_p)
+    diagnostics["H18"] = pd.DataFrame({
+        "Raw momentum rank IC": raw_ic,
+        "Event-adjusted momentum rank IC": adjusted_ic,
+        "Adjusted minus raw": adjusted_ic - raw_ic,
+        "Affected formation month": changed.any(axis=1),
+    })
+    rows.append({
+        "ID": "H18", "Hypothesis": "Terminal-event treatment changes anomaly conclusions",
+        "Effect": h18_effect, "HAC t-stat": float(h18_test.get("t_stat", np.nan)),
+        "p-value": h18_p, "Months": int(h18_test.get("observations", 0)),
+        "Test": "Event-adjusted minus raw momentum rank IC in affected months",
+        "Status": "Pending", "Detail": f"{affected_months} formation months have changed forward returns.",
+    })
+
+    q_values = _bh_adjust(p_values)
+    for row, q_value in zip((rows[0], rows[2]), q_values):
+        row["q-value"] = q_value
+        effect = row["Effect"]
+        enough = row["Months"] >= min_months and np.isfinite(effect) and np.isfinite(q_value)
+        if not enough:
+            row["Status"] = "Insufficient evidence"
+        elif row["ID"] == "H16":
+            row["Status"] = "Supported" if effect > 0 and q_value < fdr_q else "Not supported"
+        else:
+            row["Status"] = "Supported" if q_value < fdr_q else "Not supported"
+    rows[1]["q-value"] = np.nan
+    summary = pd.DataFrame(rows).set_index("ID")
+    return summary, pd.concat(diagnostics, axis=1), diagnostics
