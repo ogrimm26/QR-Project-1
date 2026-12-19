@@ -808,8 +808,9 @@ with tab_hypothesis:
             "Its hypothesis results are not empirical evidence about equity markets."
         )
     st.caption(
-        "Fifteen hypotheses spanning classic factor effects, accounting information, "
-        "network diffusion, and conditional market states. Mean rank-IC tests use "
+        "The 15 core hypotheses cover factor effects, accounting information, "
+        "network diffusion, and conditional market states. H16–H18 extend the suite "
+        "to liquidity, capacity, and terminal-event sensitivity. Mean rank-IC tests use "
         "Newey–West HAC inference; p-values are adjusted together using "
         "Benjamini–Hochberg at a 10% false-discovery-rate threshold. "
         "Supported means evidence consistent with the predeclared sign, not causality."
@@ -974,6 +975,51 @@ with tab_hypothesis:
         "data or reported results. Textual-network and LLM-disclosure hypotheses "
         "are research extensions because the current data pipeline does not yet "
         "ingest historical 10-K/10-Q text."
+    )
+
+
+    st.divider()
+    st.subheader("Market frictions and implementability · H16–H18")
+    st.caption(
+        "H16 compares momentum rank IC in the least- and most-liquid thirds using "
+        "trailing 63-trading-day average daily dollar volume. H17 compares factor "
+        "rankings before and after a 5% ADV participation cap at USD 10 million NAV. "
+        "H18 measures the change in momentum IC in months where event-aware returns "
+        "differ from raw price returns. Missing volume or event coverage is reported "
+        "as insufficient evidence, not imputed."
+    )
+    st.dataframe(
+        market_friction_summary.style.format({
+            "Effect": "{:.3f}", "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}", "q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    h16_series = market_friction_diagnostics["H16"]["low_minus_high"]
+    if h16_series.notna().any():
+        fig = px.line(
+            h16_series, title="H16 · Low-liquidity minus high-liquidity momentum rank IC"
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(yaxis_title="Rank IC difference")
+        st.plotly_chart(fig, use_container_width=True)
+    h17_frame = market_friction_diagnostics["H17"]
+    if not h17_frame.empty:
+        st.markdown("**H17 · Factor Sharpe ranking before and after ADV capacity caps**")
+        st.dataframe(h17_frame.style.format("{:.2f}"), use_container_width=True)
+    h18_frame = market_friction_diagnostics["H18"]
+    if h18_frame["Affected formation month"].any():
+        fig = px.line(
+            h18_frame[["Raw momentum rank IC", "Event-adjusted momentum rank IC"]],
+            title="H18 · Momentum IC sensitivity to terminal-event treatment",
+        )
+        fig.update_layout(yaxis_title="Spearman rank IC")
+        st.plotly_chart(fig, use_container_width=True)
+    st.download_button(
+        "Download H16–H18 diagnostics",
+        data=market_friction_panel.to_csv().encode("utf-8"),
+        file_name="market_friction_hypotheses_H16_H18.csv",
+        mime="text/csv",
     )
 
 with tab_risk:
