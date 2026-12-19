@@ -149,8 +149,9 @@ def build_hypothesis_features(
 ) -> tuple[dict[str, pd.DataFrame], pd.Series, pd.DataFrame]:
     """Build the predeclared signal panels and lagged market-volatility regime.
 
-    At formation date t, all price and market-state inputs are lagged through
-    t-1. The target used by the evaluator must be the return from t to t+1.
+    At formation date t (month-end), price signals may use information through t.
+    The target used by the evaluator is the return from t to t+1. The H15
+    market-volatility state is deliberately lagged through t-1.
     """
     _validate_axes(prices, returns)
     required = {
