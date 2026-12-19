@@ -60,7 +60,7 @@ def _drifted_weights(
     if (nav <= 0.0).any():
         date = nav.index[nav.le(0.0)][0]
         raise ValueError(f"portfolio NAV is non-positive at {date}")
-    asset_growth = 1.0 + returns.fillna(0.0)
+    asset_growth = 1.0 + returns.where(held.ne(0.0), 0.0).fillna(0.0)
     return held.mul(asset_growth).div(nav, axis=0)
 
 
@@ -87,7 +87,7 @@ def backtest(
     total = target.sum(axis=1).replace(0.0, float("nan"))
     target = target.div(total, axis=0).fillna(0.0)
     held = target.shift(1).fillna(0.0)
-    missing_held_returns = held.gt(0.0) & returns.isna()
+    missing_held_returns = held.gt(0.0) & ~returns.applymap(pd.notna)
     if missing_held_returns.any().any():
         date, asset = missing_held_returns.stack()[lambda x: x].index[0]
         raise ValueError(
@@ -169,7 +169,7 @@ def backtest_long_short(
 
     target = weights.fillna(0.0).astype(float)
     held = target.shift(1).fillna(0.0)
-    missing_held_returns = held.ne(0.0) & returns.isna()
+    missing_held_returns = held.ne(0.0) & ~returns.applymap(pd.notna)
     if missing_held_returns.any().any():
         date, asset = missing_held_returns.stack()[lambda x: x].index[0]
         raise ValueError(
