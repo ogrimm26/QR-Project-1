@@ -34,6 +34,8 @@ def test_h06_reports_controls_and_profitability_interaction():
     assert {"Negative asset growth (primary)","Size-neutral","Profitability-neutral","Value-neutral","Momentum-neutral","Profitability + value-neutral","Industry-neutral"}<=set(s.index)
     assert {"Q1 aggressive","Q5 conservative"}<=set(q.columns)
     assert {"gross_return","net_return","turnover","wealth"}<=set(port.columns)
+    expected_spread = q["Q5 conservative"] - q["Q1 aggressive"]
+    assert s.loc["Conservative minus aggressive return", "mean"] == pytest.approx(expected_spread.mean(), nan_ok=True)
     assert "eligible_assets" in d
     assert {"High profitability","Low profitability"}<=set(inter.columns)
 
