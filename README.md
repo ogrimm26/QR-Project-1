@@ -86,7 +86,7 @@ The first network experiment builds a point-in-time directed lead–lag graph fr
 
 1. Generate deterministic correlated daily returns for a synthetic equity universe.
 2. Convert daily returns into month-end price indices.
-3. Compute conventional 12–1 momentum as P[t−2] / P[t−13] − 1 at formation row t, omitting the most recently completed month, then apply the signal to the following month's return.
+3. Compute conventional 12–1 momentum as P[t−1] / P[t−13] − 1 at month-end formation row t, omitting the latest completed month t, then apply the signal to the following month's return.
 4. Rank assets and form equal-weighted portfolios.
 5. Align the formation-date signal with the following month's realised return.
 6. Deduct proportional costs using one-way turnover.
