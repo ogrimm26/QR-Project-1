@@ -99,3 +99,24 @@ def test_hac_mean_test_ignores_infinite_values_as_missing():
 
     assert result["observations"] == 6
     assert np.isfinite(result["p_value"])
+
+
+
+def test_quantile_portfolios_treat_infinities_as_missing():
+    dates = pd.date_range("2024-01-31", periods=1, freq="ME")
+    signal = pd.DataFrame(
+        [[1.0, 2.0, 3.0, 4.0, np.inf, 6.0]],
+        index=dates,
+        columns=list("ABCDEF"),
+    )
+    returns = pd.DataFrame(
+        [[0.01, 0.02, 0.03, 0.04, 0.05, np.inf]],
+        index=dates,
+        columns=list("ABCDEF"),
+    )
+
+    result = quantile_portfolio_returns(signal, returns, n_quantiles=2)
+
+    assert result.loc[dates[0], "Q1"] == pytest.approx(0.015)
+    assert result.loc[dates[0], "Q2"] == pytest.approx(0.035)
+    assert result.loc[dates[0], "Long-Short"] == pytest.approx(0.02)
