@@ -37,3 +37,12 @@ def test_h03_future_prices_do_not_change_past_risk_estimates():
     a=evaluate_h03_low_volatility(p,bootstrap_repetitions=100)[1]
     b=evaluate_h03_low_volatility(q,bootstrap_repetitions=100)[1]
     pd.testing.assert_frame_equal(a.loc[:p.index[70],["mean_total_volatility"]],b.loc[:p.index[70],["mean_total_volatility"]])
+
+def test_h03_point_in_time_controls_are_accepted():
+    p=prices(); rng=np.random.default_rng(44)
+    cap=pd.DataFrame(rng.lognormal(10,1,p.shape),index=p.index,columns=p.columns)
+    industry=pd.DataFrame(np.where(np.arange(p.shape[1])[None,:]%3==0,"Tech",np.where(np.arange(p.shape[1])[None,:]%3==1,"Finance","Health")),index=p.index,columns=p.columns)
+    profit=pd.DataFrame(rng.normal(size=p.shape),index=p.index,columns=p.columns)
+    lev=pd.DataFrame(rng.normal(size=p.shape),index=p.index,columns=p.columns)
+    summary,_,_,_=evaluate_h03_low_volatility(p,market_cap=cap,industries=industry,profitability=profit,leverage=lev,bootstrap_repetitions=100)
+    assert {"Size-neutral","Industry-neutral","Profitability-neutral","Leverage-neutral","Beta-neutral"}<=set(summary.index)
