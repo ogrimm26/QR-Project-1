@@ -118,4 +118,4 @@ The deep dive distinguishes total volatility, a rolling beta to an equal-weighte
 
 **Deep dive:** [H04 point-in-time value protocol](H04_VALUE_DEEP_DIVE.md) · [Interactive dashboard](../pages/07_h04_value.py).
 
-Diagnostics include size, industry, profitability, investment and leverage neutralisation; B/M quintiles; Q5−Q1 returns; and a costed dollar-neutral value portfolio. The raw B/M rank IC is the primary test. Synthetic calibration is not empirical evidence.
+Diagnostics include size, industry, profitability, investment, leverage, momentum and reversal neutralisation; B/M quintiles; Q5−Q1 returns; and a costed dollar-neutral value portfolio. The raw B/M rank IC is the primary test. Synthetic calibration is not empirical evidence.
