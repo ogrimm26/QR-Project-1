@@ -151,3 +151,32 @@ def test_long_short_weights_keeps_one_asset_per_sleeve_for_small_quantiles():
     assert (weights.loc[dates[0]] != 0.0).sum() == 2
     assert weights.loc[dates[0]].sum() == pytest.approx(0.0)
     assert weights.loc[dates[0]].abs().sum() == pytest.approx(2.0)
+
+
+
+def test_long_only_backtest_charges_rebalance_cost_with_new_holdings_return():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    weights = pd.DataFrame(
+        {"A": [1.0, 0.0, 1.0], "B": [0.0, 1.0, 0.0]},
+        index=dates,
+    )
+    returns = pd.DataFrame(
+        {"A": [0.0, 0.10, 0.20], "B": [0.0, 0.05, -0.10]},
+        index=dates,
+    )
+
+    result = backtest(returns, weights, cost_bps=10.0)
+
+    # The first date is the formation timestamp: no old position earned
+    # returns and no new position has yet incurred its holding-period cost.
+    assert result.loc[dates[0], "gross_return"] == pytest.approx(0.0)
+    assert result.loc[dates[0], "turnover"] == pytest.approx(0.0)
+    assert result.loc[dates[0], "cost"] == pytest.approx(0.0)
+    # Initial deployment from cash is charged alongside the first held return.
+    assert result.loc[dates[1], "gross_return"] == pytest.approx(0.10)
+    assert result.loc[dates[1], "turnover"] == pytest.approx(0.5)
+    assert result.loc[dates[1], "cost"] == pytest.approx(0.0005)
+    # The switch from A to B is charged in the period B earns its return.
+    assert result.loc[dates[2], "gross_return"] == pytest.approx(0.05)
+    assert result.loc[dates[2], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[2], "cost"] == pytest.approx(0.001)
