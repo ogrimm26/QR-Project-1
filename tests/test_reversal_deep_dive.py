@@ -37,6 +37,27 @@ def test_h02_prior_month_signal_is_invariant_to_future_prices():
     pd.testing.assert_frame_equal(base.iloc[:cutoff - 1], altered.iloc[:cutoff - 1])
 
 
+def test_h02_detects_a_known_cross_sectional_reversal_process():
+    rng = np.random.default_rng(33)
+    months, assets_count = 120, 80
+    returns = np.zeros((months, assets_count))
+    returns[0] = rng.normal(0.0, 0.05, assets_count)
+    for month in range(1, months):
+        returns[month] = -0.35 * returns[month - 1] + rng.normal(
+            0.0, 0.04, assets_count
+        )
+    dates = pd.date_range("2010-01-31", periods=months, freq="ME")
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + returns, axis=0),
+        index=dates, columns=[f"A{i:03d}" for i in range(assets_count)],
+    )
+    summary, diagnostics, _, _ = evaluate_h02_reversal(
+        prices, min_assets=20, bootstrap_repetitions=100
+    )
+    assert summary.loc["Rank Ic", "Mean"] > 0.25
+    assert diagnostics["rank_ic"].dropna().mean() > 0.25
+
+
 def test_h02_controls_and_liquidity_buckets_are_point_in_time_panels():
     prices = _prices(assets=60)
     rng = np.random.default_rng(7)
