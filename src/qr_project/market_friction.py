@@ -197,7 +197,7 @@ def run_market_friction_hypotheses(
                 weights, adv, capital=capital,
                 participation_rate=participation_rate, trading_days=trading_days,
             )
-            gross_bt = backtest_long_short(raw_returns, weights, cost_bps=cost_bps)
+            gross_bt = backtest_long_short(adjusted_returns, weights, cost_bps=cost_bps)
             capped_bt = backtest_long_short(adjusted_returns, capped_weights, cost_bps=cost_bps)
             gross_series = gross_bt["net_return"].dropna()
             capped_series = capped_bt["net_return"].dropna()
@@ -234,8 +234,8 @@ def run_market_friction_hypotheses(
         ),
     })
     diagnostics["H17"] = pd.DataFrame({
-        "Gross Sharpe": pd.Series(gross_sharpes),
-        "Capacity-adjusted Sharpe": pd.Series(capped_sharpes),
+        "Uncapped Sharpe": pd.Series(gross_sharpes),
+        "ADV-capped Sharpe": pd.Series(capped_sharpes),
     })
 
     # H18: quantify how event-aware terminal returns alter the momentum IC series.
@@ -245,7 +245,7 @@ def run_market_friction_hypotheses(
     adjusted_forward = adjusted_returns.shift(-1)
     raw_ic = information_coefficients(signals["momentum_12_1"], raw_forward)["Rank IC"]
     adjusted_ic = information_coefficients(signals["momentum_12_1"], adjusted_forward)["Rank IC"]
-    changed = (adjusted_forward - raw_forward).abs().gt(1e-12)
+    changed = (adjusted_forward.notna() != raw_forward.notna()) | (\n        (adjusted_forward - raw_forward).abs().gt(1e-12)\n    )
     affected_months = int(changed.any(axis=1).sum())
     h18_difference = (adjusted_ic - raw_ic).where(changed.any(axis=1)).dropna()
     h18_test = pd.Series(dtype=float)
