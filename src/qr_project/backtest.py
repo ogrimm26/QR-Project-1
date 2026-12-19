@@ -19,7 +19,7 @@ def top_quantile_weights(
         raise ValueError("eligible must have the same axes as signal")
     weights = pd.DataFrame(0.0, index=signal.index, columns=signal.columns)
     for date, row in signal.iterrows():
-        valid = row.dropna()
+        valid = row.replace([float("inf"), float("-inf")], float("nan")).dropna()
         if eligible is not None:
             valid = valid.loc[eligible.loc[date].fillna(False).astype(bool)]
         if valid.empty:
@@ -39,7 +39,10 @@ def equal_weight_benchmark(
         or not eligible.columns.equals(returns.columns)
     ):
         raise ValueError("eligible must have the same axes as returns")
-    available = returns.notna()
+    available = pd.DataFrame(
+        np.isfinite(returns.to_numpy(dtype=float)),
+        index=returns.index, columns=returns.columns,
+    )
     if eligible is not None:
         available &= eligible.fillna(False).astype(bool)
     available = available.astype(float)
@@ -106,6 +109,8 @@ def backtest(
     if not returns.index.equals(weights.index) or list(returns.columns) != list(weights.columns):
         raise ValueError("returns and weights must have identical axes")
 
+    if np.isinf(weights.to_numpy(dtype=float)).any():
+        raise ValueError("weights must not contain infinite values")
     target = weights.clip(lower=0.0).fillna(0.0)
     total = target.sum(axis=1).replace(0.0, float("nan"))
     target = target.div(total, axis=0).fillna(0.0)
@@ -190,6 +195,8 @@ def backtest_long_short(
     if not returns.index.equals(weights.index) or list(returns.columns) != list(weights.columns):
         raise ValueError("returns and weights must have identical axes")
 
+    if np.isinf(weights.to_numpy(dtype=float)).any():
+        raise ValueError("weights must not contain infinite values")
     target = weights.fillna(0.0).astype(float)
     held = target.shift(1).fillna(0.0)
     missing_held_returns = held.ne(0.0) & ~np.isfinite(returns)
