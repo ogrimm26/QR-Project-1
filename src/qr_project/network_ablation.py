@@ -83,7 +83,9 @@ def walk_forward_network_ablation(
         except ValueError:
             inference = pd.Series(dtype=float)
         weights = long_short_weights(score, quantile=quantile, gross_exposure=2.0)
-        # Formation-date t weights earn the forward return formed at t, so shift the\n        # forward-return panel one row to align it with the holding period.\n        portfolio_returns = target.shift(1)\n        portfolio = backtest_long_short(portfolio_returns, weights, cost_bps=cost_bps)
+        # The backtester applies prior-formation weights to the forward return
+        # indexed by the formation date; do not shift the target a second time.
+        portfolio = backtest_long_short(target, weights, cost_bps=cost_bps)
         active = weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
         net = portfolio["net_return"].where(active).dropna()
         stats = performance_summary(net) if len(net) >= 2 else pd.Series(dtype=float)
