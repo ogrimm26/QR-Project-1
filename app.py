@@ -308,7 +308,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     market_friction_summary, market_friction_panel, market_friction_diagnostics = (
         run_market_friction_hypotheses(
             hypothesis_signals, raw_returns, returns, returns.shift(-1), adv,
-            corporate_actions, min_months=24, fdr_q=0.10,
+            corporate_actions, eligible=universe_mask,
+            min_months=24, fdr_q=0.10,
             capital=10_000_000.0, participation_rate=0.05,
             trading_days=21, cost_bps=cost_bps, quantile=quantile,
         )
