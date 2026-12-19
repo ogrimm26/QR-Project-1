@@ -122,7 +122,7 @@ st.markdown(
 
 st.subheader("Primary result and predeclared diagnostics")
 st.caption(
-    "Only the raw prior-month reversal rank IC is the confirmatory H02 test. "
+    "Only the raw latest-completed-month reversal rank IC is the confirmatory H02 test. "
     "Winsorisation, liquidity buckets, neutralisation, daily subperiods and "
     "alternative lags are mechanism/sensitivity diagnostics. Their nominal "
     "p-values are not independent discoveries."
