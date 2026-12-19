@@ -7,7 +7,7 @@ This catalogue defines the hypothesis suite implemented in the dashboard's **Hyp
 - Formation-date signal at month t predicts the return from t to t+1. The conventional 12–1 momentum signal is P[t−2]/P[t−13]−1: it excludes the most recently completed month t−1.
 - Price-derived and market-state inputs are lagged through t-1.
 - Filing-derived features use only filing vintages with `available_date <= formation_date`.
-- H01-H14 use the time series of monthly cross-sectional Spearman rank IC.
+- H01-H14 use the time series of monthly cross-sectional Spearman rank IC. H01 and H02 use their raw return-based signals for rank inference; clipped standardised model features are not substituted for the primary rank signals.
 - H15 estimates the change in monthly momentum rank IC in a high-volatility state.
 - Mean-IC and interaction inference uses Newey-West HAC standard errors.
 - The 15 p-values are adjusted together using Benjamini-Hochberg at q=10%.
