@@ -109,14 +109,14 @@ st.subheader("Research definition")
 st.markdown(
     r"""
     At formation month $t$, the reversal score is
-    [
-    REV_{i,t}^{1m}=-left(\frac{P_{i,t-1}}{P_{i,t-2}}-1\right).
-    ]
+    \[
+    REV_{i,t}^{1m}=-\left(\frac{P_{i,t}}{P_{i,t-1}}-1\right).
+    \]
     A high score means a poor return over the most recently completed month.
     It predicts the next holding-period return
-    [
+    \[
     R_{i,t\rightarrow t+1}=\frac{P_{i,t+1}}{P_{i,t}}-1.
-    ]
+    \]
     """
 )
 
