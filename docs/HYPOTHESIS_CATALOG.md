@@ -4,7 +4,7 @@ This catalogue defines the hypothesis suite implemented in the dashboard's **Hyp
 
 ## Statistical protocol
 
-- Formation-date signal at month t predicts the return from t to t+1.
+- Formation-date signal at month t predicts the return from t to t+1. The conventional 12–1 momentum signal is P[t−2]/P[t−13]−1: it excludes the most recently completed month t−1.
 - Price-derived and market-state inputs are lagged through t-1.
 - Filing-derived features use only filing vintages with `available_date <= formation_date`.
 - H01-H14 use the time series of monthly cross-sectional Spearman rank IC.
@@ -21,7 +21,7 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 
 | ID | Hypothesis | Expected direction | Operational test | Main competing explanation |
 |---|---|---:|---|---|
-| H01 | 12–1 momentum | + | Rank IC of 12-month return ending one month before formation | Common market/industry trend |
+| H01 | 12–1 momentum | + | Rank IC of cumulative return P[t−2]/P[t−13] at formation t, skipping the latest completed month | Common market/industry trend; short-term reversal; sector momentum |
 | H02 | Short-term reversal | + | Rank IC of negative prior-month return | Bid–ask bounce and stale prices |
 | H03 | Low-volatility premium | + | Rank IC of negative trailing 12-month volatility | Leverage, quality, or defensive-sector exposure |
 | H04 | Value | + | Rank IC of point-in-time book-to-market | Distress and accounting measurement |
