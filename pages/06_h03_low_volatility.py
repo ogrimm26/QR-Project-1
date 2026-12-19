@@ -50,5 +50,5 @@ fig=px.line(quint.rolling(12,min_periods=6).mean(),title="12-month mean return b
 st.subheader("Long-only low-volatility sleeve")
 fig=px.line(portfolio[["wealth"]],title="Net wealth after proportional costs"); st.plotly_chart(fig,use_container_width=True)
 st.dataframe(portfolio.tail(12),use_container_width=True)
-st.info("Total volatility is the primary signal. Beta, residual risk, neutralised scores and portfolio spreads are diagnostics. The beta proxy is equal-weighted, not a traded multi-factor model.")
+st.info("Total volatility is the primary signal. Beta, residual risk, neutralised scores and portfolio spreads are diagnostics. The beta proxy is leave-one-out equal-weighted, not a traded multi-factor model.")
 st.caption("Methodology: docs/H03_LOW_VOLATILITY_DEEP_DIVE.md")
