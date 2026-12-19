@@ -101,9 +101,9 @@ st.subheader("Research definition")
 st.markdown(
     r"""
     At formation month $t$, the signal is
-    \\
-    MOM_{t}^{12-1}=\\frac{P_{t-2}}{P_{t-13}}-1,
-    \\
+    \[
+    MOM_{t}^{12-1}=\frac{P_{t-2}}{P_{t-13}}-1,
+    \]
     which excludes the most recently completed month $t-1$. It predicts
     the holding-period return $P_{t+1}/P_t-1$. The same formation and
     outcome convention is used for ICs, quantiles, and the long–short test.
