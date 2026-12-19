@@ -72,7 +72,7 @@ def evaluate_h03_low_volatility(prices, *, market_cap=None, industries=None, pro
         residual=known[a]-beta[a]*market
         idio[a]=residual.rolling(lookback,min_periods=lookback).std(ddof=1)
     signals={"Raw low volatility":score}
-    if market_cap is not None: signals["Size-neutral"]=_residualize(score,np.log(market_cap.where(market_cap>0)).to_frame("log_size"))
+    if market_cap is not None: signals["Size-neutral"]=_residualize(score,np.log(market_cap.where(market_cap>0)))
     if profitability is not None: signals["Profitability-neutral"]=_residualize(score,profitability.add_prefix("profit_"))
     if leverage is not None: signals["Leverage-neutral"]=_residualize(score,leverage.add_prefix("leverage_"))
     if industries is not None:
