@@ -13,7 +13,7 @@ The target is \(r_{i,t+1}=P_{i,t+1}/P_{i,t}-1\). The return ending at t is delib
 ## Distinguish three risk concepts
 
 1. **Total volatility (primary):** standard deviation of trailing 12 monthly returns through t−1.
-2. **Market beta (diagnostic):** rolling covariance with / variance of the equal-weighted available-universe return proxy, using prior monthly returns.
+2. **Market beta (diagnostic):** rolling covariance with / variance of the equal-weighted leave-one-out universe return proxy, using prior monthly returns.
 3. **Idiosyncratic volatility (diagnostic):** rolling standard deviation of residuals from a one-factor regression against that market proxy. This is not a Fama–French residual-risk estimate.
 
 These are not interchangeable. Ang et al. (2006) study idiosyncratic volatility relative to a factor model; Frazzini and Pedersen (2014) study low-beta investing under leverage and margin constraints. Neither establishes that a simple total-volatility sort earns an investable premium.
