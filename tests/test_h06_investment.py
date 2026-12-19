@@ -32,7 +32,7 @@ def test_h06_future_filings_cannot_change_historical_signal():
 def test_h06_reports_controls_and_profitability_interaction():
     p,f=_fixture();s,d,q,port,signals,inter=evaluate_h06_conservative_investment(p,f,bootstrap_repetitions=100)
     assert {"Negative asset growth (primary)","Size-neutral","Profitability-neutral","Value-neutral","Momentum-neutral","Profitability + value-neutral","Industry-neutral"}<=set(s.index)
-    assert {"Q1 conservative","Q5 aggressive"}<=set(q.columns)
+    assert {"Q1 aggressive","Q5 conservative"}<=set(q.columns)
     assert {"gross_return","net_return","turnover","wealth"}<=set(port.columns)
     assert "eligible_assets" in d
     assert {"High profitability","Low profitability"}<=set(inter.columns)
