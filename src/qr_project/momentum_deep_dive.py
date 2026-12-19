@@ -25,6 +25,12 @@ def _validate_panel(prices: pd.DataFrame) -> None:
         raise ValueError("observed prices must be strictly positive")
 
 
+def build_h01_signal(prices: pd.DataFrame) -> pd.DataFrame:
+    """Build conventional 12-1 momentum, excluding the latest completed month."""
+    _validate_panel(prices)
+    return prices.shift(2).div(prices.shift(13)).sub(1.0)
+
+
 def _rank_ic(x: pd.Series, y: pd.Series, min_assets: int) -> float:
     pair = pd.concat([x.rename("x"), y.rename("y")], axis=1)
     pair = pair.replace([np.inf, -np.inf], np.nan).dropna()
@@ -121,7 +127,9 @@ def _portfolio_diagnostics(
     previous = weights.shift(1).fillna(0.0)
     turnover = 0.5 * weights.sub(previous).abs().sum(axis=1)
     gross = (weights * forward).sum(axis=1, min_count=1)
-    cost = turnover * cost_bps / 10_000.0
+    active = weights.abs().sum(axis=1) > 0
+    gross = gross.where(active)
+    cost = (turnover * cost_bps / 10_000.0).where(active)
     return pd.DataFrame({
         "gross_return": gross,
         "turnover": turnover,
@@ -159,7 +167,7 @@ def evaluate_h01_momentum(
         ):
             raise ValueError(f"{name} must have the same axes as prices")
 
-    signal = prices.shift(2).div(prices.shift(13)).sub(1.0)
+    signal = build_h01_signal(prices)
     forward = prices.shift(-1).div(prices).sub(1.0)
     diagnostics = pd.DataFrame(index=prices.index)
     diagnostics["eligible_assets"] = (
@@ -208,7 +216,7 @@ def evaluate_h01_momentum(
         clean = diagnostics[column].dropna()
         test = _hac_mean_irregular(clean) if len(clean) >= 5 else pd.Series(dtype=float)
         lo, hi = _block_bootstrap_ci(
-            clean, repetitions=bootstrap_repetitions, seed=seed
+            diagnostics[column], repetitions=bootstrap_repetitions, seed=seed
         )
         rows.append({
             "Metric": column.replace("_", " ").title(),
