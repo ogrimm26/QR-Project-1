@@ -23,6 +23,7 @@ from qr_project.multifactor import (
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
 from qr_project.network import build_network_characteristics
+from qr_project.network_sensitivity import evaluate_network_parameter_sensitivity
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
@@ -309,6 +310,25 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         return_diagnostics=True,
     )
     raw_characteristics.update(network_characteristics)
+    sensitivity_assets = list(network_returns.columns)
+    if len(sensitivity_assets) > 100:
+        rng = np.random.default_rng(int(seed) + 91_117)
+        selected = np.sort(
+            rng.choice(len(sensitivity_assets), size=100, replace=False)
+        )
+        sensitivity_assets = [sensitivity_assets[index] for index in selected]
+    sensitivity_momentum = raw_characteristics["momentum_12_1"]
+    if universe_mask is not None:
+        sensitivity_momentum = sensitivity_momentum.where(universe_mask)
+    network_sensitivity_summary = evaluate_network_parameter_sensitivity(
+        network_returns[sensitivity_assets],
+        sensitivity_momentum[sensitivity_assets],
+        realised[sensitivity_assets],
+        min_observations=24,
+        fdr_q=0.10,
+        quantile=quantile,
+        cost_bps=cost_bps,
+    )
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
@@ -428,6 +448,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         robustness_summary, robustness_diagnostics,
         temporal_summary, temporal_diagnostics,
         network_structure_summary, network_asset_diagnostics,
+        network_sensitivity_summary,
         realised, market_cap_panel, industry_panel,
     )
 
@@ -507,6 +528,7 @@ def _cached_revision_research(
     robustness_summary, robustness_diagnostics,
     temporal_summary, temporal_diagnostics,
     network_structure_summary, network_asset_diagnostics,
+    network_sensitivity_summary,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
