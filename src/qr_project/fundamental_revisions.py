@@ -126,6 +126,7 @@ def build_pit_revision_characteristics(
                     output["filing_age_days"].loc[date, asset] = (
                         date - latest_filing_date
                     ).days
+                    output["revision_count_lookback"].loc[date, asset] = 0
 
             asset_events = events_by_asset.get(asset)
             if asset_events is None:
