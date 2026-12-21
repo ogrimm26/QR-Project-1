@@ -107,7 +107,7 @@ The filing-vintage engine now feeds `src/qr_project/fundamental_revisions.py`. I
 - **ROA revision momentum:** sum of the latest four non-missing vintage-to-vintage ROA changes.
 - **ROA revision acceleration:** latest ROA change minus the preceding ROA change.
 - **Book-equity revision momentum:** sum of log percentage changes across the latest four eligible revisions; this compounds sequential percentage changes.
-- **Revision count:** number of subsequent-vintage events in the configured availability lookback.
+- **Revision count:** number of subsequent-vintage events with a non-zero change in at least one tracked measure (ROA or positive book equity) in the configured availability lookback. Identical comparative re-publications refresh filing age but are not revisions.
 - **Freshness:** calendar days since the latest known filing and since the latest known revision are kept separate. An ordinary first publication resets filing age but is not a revision.
 
 Every feature is evaluated using only events whose conservative public-availability date is no later than the formation date. A later amendment can change future feature values, never historical ones. Missing accounting concepts remain missing rather than being interpreted as zero. The features are deliberately separate from the current accounting-level characteristics so incremental value can be tested by nested ablations.
