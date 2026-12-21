@@ -1624,6 +1624,89 @@ with tab_hypothesis:
     )
 
 with tab_risk:
+    st.subheader("Lagged market risk states")
+    st.caption(
+        "Each state at month t uses only returns through t-1. The market proxy "
+        "is the equal-weighted return of the point-in-time eligible universe."
+    )
+    state_left, state_right = st.columns(2)
+    with state_left:
+        fig = px.line(
+            momentum_risk_states["market_volatility"],
+            title="Trailing 12-month annualised market volatility",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+        fig = px.line(
+            momentum_risk_states["market_drawdown"],
+            title="Trailing 12-month market drawdown",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+    with state_right:
+        fig = px.line(
+            momentum_risk_states["cross_sectional_dispersion"],
+            title="Trailing cross-sectional return dispersion",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+        fig = px.line(
+            momentum_risk_states["market_skewness"],
+            title="Trailing 36-month market-return skewness",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Momentum exposure overlays")
+    st.caption(
+        "Static momentum is compared with inverse-volatility, drawdown/volatility, "
+        "and negative-skew/volatility de-risking. Scalers are capped at 1.0, so "
+        "these overlays reduce exposure but never lever up. Paired net-return "
+        "differences use HAC inference; q-values adjust the three overlay tests."
+    )
+    risk_left, risk_right = st.columns([1.4, 1])
+    with risk_left:
+        fig = px.bar(
+            momentum_risk_summary.reset_index(),
+            x="Strategy",
+            y="Net Sharpe",
+            title="Net Sharpe by momentum risk overlay",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+    with risk_right:
+        st.dataframe(
+            momentum_risk_regimes.style.format({
+                "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
+                "Max drawdown": "{:.2%}", "Worst month": "{:.2%}",
+                "CVaR 5%": "{:.2%}", "Mean prior dispersion": "{:.2%}",
+            }),
+            use_container_width=True,
+        )
+    st.dataframe(
+        momentum_risk_summary.style.format({
+            "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}", "Worst month": "{:.2%}",
+            "CVaR 5%": "{:.2%}", "Mean one-way turnover": "{:.1%}",
+            "Mean gross exposure": "{:.2f}", "Mean exposure scaler": "{:.2f}",
+            "Incremental mean net return": "{:+.3%}",
+            "Incremental HAC t-stat": "{:.2f}",
+            "Incremental HAC p-value": "{:.3f}",
+            "Incremental HAC q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    st.download_button(
+        "Download momentum risk overlay results",
+        data=momentum_risk_summary.to_csv().encode("utf-8"),
+        file_name="momentum_risk_overlays.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download lagged market risk states",
+        data=momentum_risk_states.to_csv().encode("utf-8"),
+        file_name="momentum_risk_states.csv",
+        mime="text/csv",
+    )
+
     left, right = st.columns(2)
     with left:
         sharpe = rolling_sharpe(momentum, window=12)
