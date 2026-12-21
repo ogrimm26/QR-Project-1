@@ -213,3 +213,62 @@ def build_pit_revision_characteristics(
                 )
 
     return output
+
+
+
+def revision_coverage_summary(
+    filings: pd.DataFrame,
+) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
+    """Summarise observed vintage depth without assuming provider completeness.
+
+    The event rate uses all follow-up vintages as its denominator, including
+    vintages whose tracked accounting concepts cannot be compared. It is
+    therefore a conservative observed-change rate, not a true restatement rate.
+    Optional filing-form counts describe supplied rows only.
+    """
+    clean = validate_filings(filings)
+    period_counts = clean.groupby(["asset", "fiscal_period_end"]).size()
+    asset_periods = period_counts.groupby(level="asset").agg(
+        fiscal_periods="size",
+        multi_vintage_periods=lambda values: int((values > 1).sum()),
+        followup_vintages=lambda values: int((values - 1).clip(lower=0).sum()),
+    )
+    events = _revision_events(clean)
+    event_counts = (
+        events.groupby("asset").size()
+        if not events.empty else pd.Series(dtype=int)
+    )
+    asset_summary = asset_periods.join(
+        event_counts.rename("observed_changed_events"), how="left"
+    ).fillna({"observed_changed_events": 0})
+    asset_summary["filing_records"] = clean.groupby("asset").size()
+    asset_summary["observed_change_rate"] = asset_summary[
+        "observed_changed_events"
+    ].div(asset_summary["followup_vintages"].replace(0, np.nan))
+    asset_summary = asset_summary.reset_index()
+
+    followups = int((period_counts - 1).clip(lower=0).sum())
+    changed_events = int(len(events))
+    summary = pd.Series({
+        "assets": int(clean["asset"].nunique()),
+        "filing_records": int(len(clean)),
+        "asset_periods": int(len(period_counts)),
+        "multi_vintage_periods": int((period_counts > 1).sum()),
+        "share_multi_vintage_periods": float((period_counts > 1).mean()),
+        "followup_vintages": followups,
+        "observed_changed_events": changed_events,
+        "observed_change_rate_per_followup_vintage": (
+            changed_events / followups if followups else np.nan
+        ),
+    }, name="value")
+
+    if "form" in clean.columns:
+        form_summary = (
+            clean["form"].fillna("Unknown").astype(str)
+            .value_counts().rename_axis("form").to_frame("filing_records")
+        )
+    else:
+        form_summary = pd.DataFrame(
+            columns=["filing_records"], index=pd.Index([], name="form")
+        )
+    return summary, asset_summary, form_summary
