@@ -132,6 +132,7 @@ def evaluate_network_parameter_sensitivity(
             ),
             "Forecast months": int(ic.notna().sum()),
             "Portfolio months": int(net.size),
+            "Sample assets": int(returns.shape[1]),
             "Common target observations": int(common.sum().sum()),
         })
     return pd.DataFrame(rows).set_index("Configuration")
