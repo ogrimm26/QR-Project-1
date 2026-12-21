@@ -2,6 +2,7 @@ import pandas as pd
 import pytest
 
 from qr_project.sec_edgar import company_facts_to_filings
+from qr_project.fundamental_revisions import revision_event_ledger
 
 
 def _obs(val, accession="0001", start=None):
@@ -41,3 +42,65 @@ def test_company_facts_rejects_incomplete_required_concepts():
     payload = {"facts": {"us-gaap": {"Assets": {"units": {"USD": [_obs(100)]}}}}}
     with pytest.raises(ValueError, match="No complete supported"):
         company_facts_to_filings(payload, "XYZ")
+
+
+
+def test_company_facts_carries_forward_unchanged_concepts_in_partial_amendment():
+    original = {
+        "StockholdersEquity": {"units": {"USD": [_obs(50, accession="0001")]}},
+        "Assets": {"units": {"USD": [_obs(100, accession="0001")]}},
+        "RevenueFromContractWithCustomerExcludingAssessedTax": {
+            "units": {"USD": [_obs(30, accession="0001", start="2023-01-01")]}
+        },
+        "GrossProfit": {"units": {"USD": [
+            _obs(12, accession="0001", start="2023-01-01")
+        ]}},
+        "OperatingIncomeLoss": {"units": {"USD": [
+            _obs(5, accession="0001", start="2023-01-01")
+        ]}},
+        "LongTermDebtCurrent": {"units": {"USD": [_obs(20, accession="0001")]}},
+    }
+    amendment = {
+        "OperatingIncomeLoss": {"units": {"USD": [{
+            **_obs(7, accession="0002", start="2023-01-01"),
+            "filed": "2023-06-15", "form": "10-Q/A",
+        }]}},
+    }
+    dei = {
+        "EntityCommonStockSharesOutstanding": {"units": {"shares": [{
+            **_obs(10, accession="0001"), "end": "2023-04-28"
+        }]}},
+    }
+    # The initial accession supplies the baseline; the amendment supplies only
+    # the changed duration concept. Unreported concepts must retain their
+    # previous as-reported values, not cause the amendment to disappear.
+    payload = {
+        "sic": 7372,
+        "facts": {
+            "dei": dei,
+            "us-gaap": {
+                **original,
+                "OperatingIncomeLoss": {
+                    "units": {
+                        "USD": [
+                            *original["OperatingIncomeLoss"]["units"]["USD"],
+                            *amendment["OperatingIncomeLoss"]["units"]["USD"],
+                        ]
+                    }
+                },
+            },
+        },
+    }
+
+    filings = company_facts_to_filings(payload, "XYZ")
+    events = revision_event_ledger(filings)
+
+    assert filings["revision"].tolist() == [0, 1]
+    assert filings.loc[1, "form"] == "10-Q/A"
+    assert filings.loc[1, "book_equity"] == pytest.approx(50.0)
+    assert filings.loc[1, "total_assets"] == pytest.approx(100.0)
+    assert filings.loc[1, "revenue"] == pytest.approx(30.0)
+    assert filings.loc[1, "operating_income"] == pytest.approx(7.0)
+    assert len(events) == 1
+    assert events.loc[0, "roa_revision"] == pytest.approx(0.02)
+    assert events.loc[0, "is_amendment_form"]
