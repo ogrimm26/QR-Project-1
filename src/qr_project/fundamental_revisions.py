@@ -173,6 +173,7 @@ def build_pit_revision_characteristics(
 
     for date in prices.index:
         for asset in prices.columns:
+            known_filings = pd.DataFrame()
             asset_filings = filings_by_asset.get(asset)
             if asset_filings is not None:
                 known_filings = asset_filings.loc[
@@ -186,16 +187,19 @@ def build_pit_revision_characteristics(
                     output["revision_count_lookback"].loc[date, asset] = 0
 
             asset_events = events_by_asset.get(asset)
-            if asset_events is None:
-                continue
-            known_events = asset_events.loc[
-                asset_events["available_date"] <= date
-            ]
+            known_events = (
+                asset_events.loc[asset_events["available_date"] <= date]
+                if asset_events is not None else pd.DataFrame()
+            )
             if known_events.empty:
+                if known_filings.empty:
+                    continue
                 # Zero means an observed filing history with no measurable
                 # change. If a follow-up vintage exists but tracked concepts
                 # cannot be compared, preserve missingness instead.
-                has_followup = known_filings.groupby("fiscal_period_end").size().gt(1).any()
+                has_followup = (
+                    known_filings.groupby("fiscal_period_end").size().gt(1).any()
+                )
                 if has_followup and not _has_measurable_followup(known_filings):
                     output["revision_count_lookback"].loc[date, asset] = np.nan
                     continue
