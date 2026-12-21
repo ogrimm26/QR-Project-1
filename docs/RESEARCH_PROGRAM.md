@@ -219,10 +219,11 @@ Do not select the best of dozens of variants and then report its unadjusted t-st
 
 ### Phase B — Accounting information dynamics
 
-- [ ] Add filing-to-filing change, acceleration, and revision surprise features.
+- [x] Add filing-to-filing change, acceleration, and revision momentum features with vintage-depth coverage diagnostics.
+- [x] Add a matched-sample, strictly walk-forward baseline-versus-revision model comparison.
 - [ ] Add signal age and decay profiles.
-- [ ] Add a filing-event study around first public availability.
-- [ ] Separate original reports, amendments, and restatements in the audit output.
+- [x] Add a conservative filing-availability event study using the first month-end strictly after publication, leave-one-out peer returns, overlapping-horizon HAC and BH adjustment.
+- [x] Separate first publications, amendment-form changes and other observed vintage changes in the audit output. Full restatement classification remains provider/document limited.
 
 ### Phase C — Conditional factor risk
 
@@ -360,3 +361,124 @@ Forecasts are made before the target month's forward returns are observed. Missi
 H02 has a dedicated study of the negative latest-completed-month return, measured from month-end t−1 to t and evaluated against t to t+1. The main-suite rank IC uses the raw return signal rather than a clipped z-score. The deep-dive page adds dependence-aware inference, winsorisation and a one-month-stale signal diagnostic, point-in-time size/industry neutralisation, dollar-volume terciles, a daily-price split between the earlier formation-month return and its final five trading sessions, and an optional closing-midquote comparison to diagnose transaction-price bounce. It reports turnover and proportional costs for a dollar-neutral loser-minus-winner portfolio.
 
 The final-five-session comparison is a microstructure warning diagnostic, not a bid–ask-bounce identification test. Quote midpoints, trade direction, or intraday data are needed to identify bid–ask bounce directly. The primary H02 test remains the sole confirmatory statistic within the deep-dive page; sensitivity variants are not separate discoveries. Family-level inference continues to use the BH-adjusted H02 q-value from the predeclared H01–H15 family. Synthetic calibration is software validation only.
+
+
+
+### Phase K — Point-in-time filing revisions and incremental value
+
+The revision engine treats a later observation for the same issuer and fiscal
+period as a candidate vintage, not automatically as a revision event. It
+compares adjacent vintages on two tracked concepts: operating income divided by
+total assets (ROA) and positive book equity. An event is counted only when at
+least one comparable tracked measure changes. An identical comparative
+re-publication refreshes filing age but is not a changed-vintage event. If a
+follow-up vintage exists but neither tracked concept can be compared, the
+revision signal remains missing rather than being set to zero.
+
+The feature layer separates:
+
+- **ROA revision momentum:** sum of the latest four non-missing same-period
+  vintage-to-vintage ROA changes.
+- **ROA revision acceleration:** the latest publication-date aggregate ROA
+  change less the preceding distinct publication-date aggregate. Same-day
+  changes are aggregated, and unchanged comparable vintages contribute zero.
+  It remains missing until two distinct publication dates with comparable ROA
+  changes exist.
+- **Book-equity revision momentum:** sum of log changes in positive book equity,
+  equivalent to compounding the eligible percentage revisions.
+- **Revision count:** count of observed changed-vintage events over a
+  configurable availability-date lookback.
+- **Filing age and revision age:** days since the latest available filing and
+  latest observed changed vintage, kept distinct.
+
+After the first known filing, a zero revision-momentum value means no observed
+change in the tracked concept. Before the first known filing, the value remains
+missing. Flat cross-sectional revision panels are standardised to zero for
+observed assets, because a month with no cross-sectional ranking information
+should not be discarded as if the data were unavailable.
+
+**Incremental-value protocol.** The dashboard compares a fixed baseline of six established
+price/accounting factors (12–1 momentum, reversal, low volatility, value,
+profitability and conservative investment) plus filing freshness against the
+same Ridge specification augmented with ROA revision momentum, book-equity
+revision momentum and 365-day changed-vintage count. Filing freshness is
+deliberately a baseline control rather than being credited to revision alpha.
+ROA revision acceleration and days since the last revision are exploratory
+single-feature diagnostics, not inputs to the confirmatory nested model. Both variants share a complete-case asset-date mask
+defined using predictor availability only. Realised forward returns are not
+used to define the prediction mask; they enter only as historical training
+labels after their outcomes have become observable, and as evaluation targets
+after predictions have been generated. Both variants use the same 60-month
+rolling window, 24-month minimum history and Ridge penalty. The report includes
+paired OOS rank IC, the HAC test of the monthly IC difference, pooled
+cross-sectional OOS R-squared and the identical asset-date observation count.
+
+Single-feature ICs are exploratory and use each feature's own available sample;
+their p-values are adjusted together with Benjamini–Hochberg. They must not be
+confused with the matched nested model comparison. The nested comparison is
+one predeclared confirmatory test, not a search over hyperparameters.
+
+**Coverage interpretation.** The vintage audit reports asset-period depth,
+multi-vintage share, follow-up vintage count, the share of follow-ups with at
+least one comparable tracked concept, and observed changed-vintage events.
+Change rates are reported both per all follow-ups and per comparable follow-up.
+An accession-linked event ledger retains prior/current availability dates, ROA
+and book-equity values, filing forms and accession identifiers.
+Where SEC form metadata exists, changed events are split between amendment
+forms and other forms; this is a document-type diagnostic, not proof that an
+amendment is a material restatement. The observed-change rate divides tracked changes by all supplied
+follow-up vintages, including those whose concepts cannot be compared; it is
+therefore not a true restatement rate. SEC Company Facts is not a complete
+restatement archive, and a provider's as-reported dimensions have their own
+coverage and version semantics. A numeric change is not classified as an
+accounting error, fraud, or material restatement without filing-form and
+document-level evidence.
+
+**Current limitation.** ROA revisions are computed from the provider's supplied
+operating-income and asset values. Provider field definitions must be verified
+for fiscal-period comparability (including quarterly versus year-to-date
+presentation), currency/scale consistency, and amendment treatment before
+real-data results are interpreted. Synthetic revision histories validate
+software timing and model plumbing only; they do not establish market alpha.
+
+
+**Filing-availability event study.** The dashboard now maps first observed vintages
+and observed changed-vintage events to the first month-end strictly after the
+conservative public-availability date. It measures 1-, 3- and 6-month returns
+against an equal-weight peer benchmark excluding the event security. Multiple
+filings for the same security, formation month and event type share one
+asset-month return observation while retaining the number of underlying
+filings. The 3- and 6-month windows overlap, so HAC lags are at least horizon
+minus one; p-values across event type and horizon are adjusted as one BH family.
+This is a descriptive timing study, not a causal announcement test. First observed vintages are not analyst-consensus earnings surprises and may
+not be the issuer's first-ever filing when provider history is incomplete.
+Overlapping events may share return windows. The event study deliberately discards the
+partial month between filing availability and the next month-end rather than
+assuming the filing was public before that month's close. The SEC adapter also
+retains the accession-level acceptance timestamp from the submissions endpoint
+when available. The conservative monthly formation rule still uses
+filingDate + one calendar day; acceptance time is preserved for audit and
+future daily-resolution research. Acceptance timestamps may be absent for
+older accessions not present in the SEC submissions recent-file index.
+
+
+**Reproducibility manifest.** The dashboard exports a JSON manifest containing
+the data source, universe and run settings, model specification, software
+versions, code revision when available, result summaries, and SHA-256
+fingerprints of the price, forward-return and filing panels. Credential-like
+configuration keys are redacted recursively. Non-finite results serialize as
+JSON null. The manifest identifies the exact input panels but does not archive
+the raw provider data; retain the source snapshot separately when licensing
+permits. The fingerprint is intended to detect accidental changes in inputs,
+not to replace source provenance or data licensing records.
+
+
+### Recent literature updates and research implications
+
+- **Lyle, Siano and Yohn (2025; revised 2026), [Re-Adjusted Financial Statement Data: Challenges and Implications for Empirical Research](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5107985).** Using Compustat Snapshot, the authors report repeated revisions to the same firm-period observations and material changes to accounting values; their replication analysis finds that a substantial share of accounting anomalies changes materially across vintages. This is the strongest motivation for preserving vintage lineage and running a controlled latest-value versus original-vintage ablation. It is a working paper, not a claim that the same revision frequency applies to our SEC/Sharadar universe.
+- **Wang (2026), [Point-in-Time Data Integrity in Quantitative Equity Research](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7183438).** This working paper formalizes valid, public, system and tradable time, bitemporal storage, duration classification and cryptographically identifiable experiment manifests. QR1 currently stores fiscal period end, conservative public availability, SEC acceptance time when available, and the first monthly tradable formation date. System-time ingestion snapshots and explicit quarter/YTD/annual lineage remain future work.
+- **Guettler, Naeem, Norden and Van Doornik (2024), [Pre-publication revisions of bank financial statements: A novel way to monitor banks?](https://www.sciencedirect.com/science/article/abs/pii/S1042957324000020), Journal of Financial Intermediation.** Their bank setting studies revisions before public release. This is not the same phenomenon as public SEC filing-vintage changes: our public data cannot observe internal pre-publication revisions. It motivates a clear boundary between public restatement signals and private supervisory signals.
+- **Schroeder (2025), [Effects of Non-Reliance Disclosures in Form 8-K Filings on Stock Prices](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5118253).** Item 4.02 non-reliance disclosures precede formal restatements and may provide a distinct early-warning signal. QR1 should treat this as a separate 8-K event stream, not fold it into ordinary 10-Q/10-K vintage changes.
+- **Trading Behavior and Price Adjustment Following Earnings Restatement Disclosures by US Multinational Corporations (2025), [Journal of Corporate Accounting & Finance](https://onlinelibrary.wiley.com/doi/10.1002/jcaf.70021).** This study motivates testing the timing of market adjustment after restatement disclosures, while separating price reaction from trading-volume response.
+
+**Next controlled data-integrity experiment.** Compare four information sets while holding the asset universe, target returns, model, training window and portfolio construction fixed: (A) period-end activation with latest values (deliberately leaky upper-bound diagnostic); (B) filing-date activation with latest values; (C) accession-level original reported values at public availability; and (D) original reported values at the first tradable monthly formation date. The A/B cases are diagnostic leakage controls, never candidate production signals. The comparison should report how IC, OOS R² and portfolio spread change as timing and vintage rules become progressively stricter. Before implementing A/B, ensure the latest-value reconstruction is explicitly marked as contaminated and cannot enter the main dashboard scorecard.

@@ -34,7 +34,7 @@ The suite reports effect size, HAC t-statistic, raw p-value, adjusted q-value, a
 | H11 | Filing freshness | + | Rank IC of negative days since latest known filing | Reporting frequency and firm size |
 | H12 | Filing timeliness | + | Rank IC of negative reporting lag (available date less fiscal period end) | Firm size, complexity, and earnings news |
 | H13 | Price–fundamental confirmation | + | Rank IC of the minimum of standardised momentum and profitability; high only when both are strong | Simple quality or momentum exposure |
-| H14 | Filing revision surprise | + | Rank IC of the latest known same-period ROA revision (new vintage less prior vintage) | Mechanical restatement, accounting noise, and stale revisions |
+| H14 | ROA revision momentum | + | Rank IC of the sum of the latest four non-missing same-period vintage-to-vintage ROA changes | Mechanical re-reporting, accounting noise, provider vintage gaps, and stale revisions |
 | H15 | Momentum state dependence | − | HAC slope of monthly momentum rank IC on a lagged high-volatility indicator | Crisis sample composition and volatility clustering |
 
 H15's high-volatility threshold is an expanding historical median. It is not estimated from the full sample. The market-volatility input is formed from the equal-weighted universe return through t-1.
@@ -83,7 +83,7 @@ H15 is deliberately a narrow test of momentum IC conditional on lagged market vo
 1. **This is a screening suite, not a factor-discovery machine.** The 15 tests are predeclared, but the characteristics themselves are not all independent. BH correction helps control the family of reported tests; it does not correct every form of research selection or dependence.
 2. **Synthetic mode tests code paths, not market hypotheses.** A result from generated data is a software demonstration and has no empirical asset-pricing interpretation.
 3. **Universe quality matters.** SEC/yfinance is not a complete point-in-time security master. Sharadar coverage depends on subscription and its historical identifier/action coverage. A manually entered universe is not survivorship-free.
-4. **Filing revisions are not synonymous with earnings surprises.** H14 measures changes between known vintages of the same fiscal-period ROA. It is not a consensus-forecast surprise.
+4. **Filing revisions are not synonymous with earnings surprises.** H14 sums up to four changes between known vintages of the same fiscal-period ROA. It is not a consensus-forecast surprise; unchanged comparative re-publications are not counted as revisions.
 5. **Network centrality is not economic centrality.** H08 uses in-strength in the return-derived graph, not customer/supplier concentration or production-network centrality.
 6. **The test horizon is one month.** Some mechanisms may operate over shorter event windows or longer holding periods. Those require separate, correctly timed tests.
 7. **A statistical result is not an implementable strategy.** Transaction costs, borrow fees, market impact, capacity, delisting recovery and portfolio constraints remain separate requirements.

@@ -185,15 +185,40 @@ def test_hypothesis_features_preserve_point_in_time_filing_revisions():
 
     before_revision = dates[11]
     after_revision = dates[14]
-    assert pd.isna(
-        panels["filing_revision_surprise"].loc[before_revision, assets[0]]
-    )
+    assert panels["filing_revision_surprise"].loc[
+        before_revision, assets[0]
+    ] == 0
     assert panels["filing_revision_surprise"].loc[
         after_revision, assets[0]
     ] == pytest.approx(0.02)
+    assert panels["roa_revision_momentum"].loc[
+        after_revision, assets[0]
+    ] == pytest.approx(0.02)
+    assert "roa_revision_acceleration" in panels
+    assert "book_equity_revision_momentum" in panels
     assert panels["roa_trend"].loc[after_revision, assets[0]] > 0
     assert panels["filing_freshness"].loc[after_revision, assets[0]] < 0
     assert panels["filing_timeliness"].loc[after_revision, assets[0]] < 0
+
+
+def test_hypothesis_revision_signals_keep_observed_flat_rows_at_zero():
+    dates = pd.date_range("2021-01-31", periods=36, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    rng = np.random.default_rng(13)
+    prices = pd.DataFrame(
+        100 * np.cumprod(1 + rng.normal(0, 0.02, (36, 10)), axis=0),
+        index=dates, columns=assets,
+    )
+    returns = prices.pct_change(fill_method=None)
+    signals, _, _ = build_hypothesis_features(
+        prices, returns, _standardized(dates, assets), _filings(assets, dates)
+    )
+
+    flat_date = dates[11]
+    for name in ("roa_revision_momentum", "filing_revision_surprise"):
+        observed = signals[name].loc[flat_date]
+        assert observed.notna().all()
+        assert observed.eq(0.0).all()
 
 
 def test_future_filing_revision_cannot_change_earlier_features():

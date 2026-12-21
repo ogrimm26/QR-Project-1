@@ -32,6 +32,18 @@ from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
     generate_synthetic_filings,
 )
+from qr_project.fundamental_revisions import (
+    build_pit_revision_characteristics,
+    revision_coverage_summary,
+    revision_event_ledger,
+    standardize_revision_characteristics,
+)
+from qr_project.revision_study import evaluate_revision_incremental_value
+from qr_project.filing_event_study import filing_availability_event_study
+from qr_project.experiment_manifest import (
+    build_research_manifest,
+    manifest_to_json,
+)
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings, fetch_daily_dollar_volume
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
@@ -413,6 +425,70 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         realised, market_cap_panel, industry_panel,
     )
 
+@st.cache_data(show_spinner="Running filing-revision research...")
+def _cached_revision_research(
+    prices, filings, standardized, filing_freshness, realised
+):
+    revision_raw = build_pit_revision_characteristics(prices, filings)
+    revision_eligibility = standardized["momentum_12_1"].notna()
+    revision_diagnostic_raw = {
+        "ROA revision momentum": revision_raw["roa_revision_momentum"],
+        "ROA revision acceleration": revision_raw["roa_revision_acceleration"],
+        "Book-equity revision momentum": revision_raw[
+            "book_equity_revision_momentum"
+        ],
+        "Revision count (365d)": revision_raw["revision_count_lookback"],
+        "Days since last revision": revision_raw["days_since_last_revision"],
+    }
+    revision_diagnostic_raw = {
+        name: frame.where(revision_eligibility)
+        for name, frame in revision_diagnostic_raw.items()
+    }
+    revision_diagnostic_features = standardize_revision_characteristics(
+        revision_diagnostic_raw
+    )
+    revision_model_keys = (
+        "ROA revision momentum",
+        "Book-equity revision momentum",
+        "Revision count (365d)",
+    )
+    revision_model_features = {
+        name: revision_diagnostic_features[name] for name in revision_model_keys
+    }
+    revision_baseline_keys = (
+        "momentum_12_1", "reversal_1m", "low_volatility",
+        "book_to_market", "gross_profitability", "asset_growth",
+    )
+    revision_baseline_features = {
+        name: standardized[name] for name in revision_baseline_keys
+    }
+    # Filing freshness is a baseline control, not credited to revision features.
+    revision_baseline_features["filing_freshness"] = filing_freshness
+    model_summary, feature_summary, monthly_diagnostics, predictions = (
+        evaluate_revision_incremental_value(
+            revision_baseline_features,
+            revision_model_features,
+            realised,
+            diagnostic_features=revision_diagnostic_features,
+            train_window=60,
+            min_train_months=24,
+            ridge_alpha=10.0,
+        )
+    )
+    coverage, coverage_by_asset, coverage_by_form = revision_coverage_summary(
+        filings
+    )
+    events = revision_event_ledger(filings)
+    event_summary, event_monthly, event_panel = filing_availability_event_study(
+        prices, realised, filings
+    )
+    return (
+        model_summary, feature_summary, monthly_diagnostics, predictions,
+        coverage, coverage_by_asset, coverage_by_form, events,
+        event_summary, event_monthly, event_panel,
+    )
+
+
 (
     prices, returns, signal, strategy, combined, ic, quantiles, summary,
     standardized, composites, predictions, coefficients, composite_ic,
@@ -426,6 +502,79 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     temporal_summary, temporal_diagnostics,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
+
+# The revision study is cached independently from the main factor pipeline
+# so changing dashboard tabs or display controls does not rerun its nested models.
+(
+    revision_model_summary, revision_feature_summary,
+    revision_monthly_diagnostics, revision_predictions,
+    revision_coverage, revision_coverage_by_asset, revision_coverage_by_form,
+    revision_events, filing_event_summary, filing_event_monthly,
+    filing_event_panel,
+) = _cached_revision_research(
+    prices, filings, standardized, hypothesis_signals["filing_freshness"], realised
+)
+revision_manifest = build_research_manifest(
+    prices,
+    realised,
+    filings,
+    data_source=data_source,
+    run_configuration={
+        "universe_mode": (
+            "synthetic" if data_source == "Synthetic"
+            else "historical S&P 500" if use_sp500_universe
+            else "common-stock sample" if use_common_stock_sample
+            else "explicit ticker list"
+        ),
+        "requested_tickers": [
+            ticker.strip().upper()
+            for ticker in tickers_text.split(",") if ticker.strip()
+        ],
+        "asset_count": int(prices.shape[1]),
+        "years": int(years),
+        "lookback_months": int(lookback),
+        "skip_months": int(skip),
+        "portfolio_quantile": float(quantile),
+        "transaction_cost_bps": float(cost_bps),
+        "random_seed": int(seed),
+        "use_sp500_universe": bool(use_sp500_universe),
+        "use_common_stock_sample": bool(use_common_stock_sample),
+        "broad_universe_size": int(broad_universe_size),
+    },
+    model_configuration={
+        "baseline_features": [
+            "momentum_12_1", "reversal_1m", "low_volatility",
+            "book_to_market", "gross_profitability", "asset_growth",
+            "filing_freshness",
+        ],
+        "revision_augmentation": [
+            "ROA revision momentum", "Book-equity revision momentum",
+            "Revision count (365d)",
+        ],
+        "exploratory_diagnostics": [
+            "ROA revision acceleration", "Days since last revision",
+        ],
+        "model": "Ridge",
+        "ridge_alpha": 10.0,
+        "train_window_months": 60,
+        "minimum_training_months": 24,
+        "target": "one-month forward total return",
+        "event_study_horizons_months": [1, 3, 6],
+        "event_benchmark": "equal-weight peers excluding event security",
+        "multiple_testing": "Benjamini-Hochberg for diagnostic and event-study families",
+    },
+    result_summary={
+        "nested_model": revision_model_summary.to_dict(orient="index"),
+        "revision_feature_diagnostics": revision_feature_summary.to_dict(
+            orient="index"
+        ),
+        "incremental_rank_ic_hac": revision_monthly_diagnostics.attrs.get(
+            "incremental_rank_ic_hac", {}
+        ),
+        "vintage_coverage": revision_coverage.to_dict(),
+        "filing_event_study": filing_event_summary.to_dict(orient="index"),
+    },
+)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
     standardized, realised, train_window=60, min_train_months=24,
@@ -718,6 +867,211 @@ with tab_multi:
         "the latest vintage published on or before that date. Later synthetic "
         "revisions cannot alter earlier historical signals."
     )
+    st.divider()
+    st.subheader("Filing revisions · matched-sample incremental test")
+    st.caption(
+        "The baseline uses 12–1 momentum, reversal, low volatility, value, "
+        "profitability, conservative investment and filing freshness. The "
+        "augmented model adds ROA revision momentum, book-equity revision "
+        "momentum and 365-day changed-vintage count. Both Ridge models use the same 60-month "
+        "rolling window, 24-month minimum history, alpha=10 and identical "
+        "asset-date observations. Each forecast is trained only on strictly "
+        "prior forward-return labels."
+    )
+    if data_source == "Synthetic":
+        st.warning(
+            "Synthetic filing vintages validate the mechanics only. Their "
+            "revision process is not calibrated to actual restatement behaviour "
+            "and cannot establish an equity-market premium."
+        )
+    delta_r2 = revision_model_summary.loc[
+        "Increment", "OOS cross-sectional R2"
+    ]
+    delta_ic = revision_model_summary.loc["Increment", "Mean OOS rank IC"]
+    delta_test = revision_monthly_diagnostics.attrs.get(
+        "incremental_rank_ic_hac", {}
+    )
+    r1, r2, r3, r4 = st.columns(4)
+    r1.metric(
+        "Incremental OOS R²",
+        f"{delta_r2:.3f}" if np.isfinite(delta_r2) else "N/A",
+    )
+    r2.metric(
+        "Incremental mean rank IC",
+        f"{delta_ic:.3f}" if np.isfinite(delta_ic) else "N/A",
+    )
+    r3.metric(
+        "HAC p-value · Δ rank IC",
+        f"{delta_test.get('p_value', np.nan):.3f}"
+        if np.isfinite(delta_test.get("p_value", np.nan)) else "N/A",
+    )
+    r4.metric(
+        "Matched OOS asset-months",
+        f"{int(revision_model_summary.loc['Baseline', 'Asset-date observations']):,}",
+    )
+    st.markdown("**Nested model comparison**")
+    st.dataframe(
+        revision_model_summary.style.format({
+            "OOS cross-sectional R2": "{:.3f}",
+            "Mean OOS rank IC": "{:.3f}",
+            "OOS months": "{:.0f}",
+            "Asset-date observations": "{:,.0f}",
+        }),
+        use_container_width=True,
+    )
+    revision_ic_plot = revision_monthly_diagnostics[
+        ["baseline_rank_ic", "augmented_rank_ic", "incremental_rank_ic"]
+    ]
+    fig = px.line(
+        revision_ic_plot,
+        x=revision_ic_plot.index,
+        y=revision_ic_plot.columns,
+        title="Monthly OOS rank IC · baseline versus revision-augmented",
+    )
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(yaxis_title="Spearman rank IC", legend_title_text="")
+    st.plotly_chart(fig, use_container_width=True)
+    st.markdown(
+        "**Exploratory single-feature diagnostics**  "
+        "(each feature uses its own available sample; q-values correct the "
+        "predeclared feature family)"
+    )
+    st.dataframe(
+        revision_feature_summary.style.format({
+            "Mean rank IC": "{:.3f}",
+            "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}",
+            "q-value": "{:.3f}",
+            "Mean cross-section": "{:.1f}",
+        }),
+        use_container_width=True,
+    )
+    st.markdown("**Vintage coverage audit**")
+    v1, v2, v3, v4, v5 = st.columns(5)
+    v1.metric("Asset-periods with multiple vintages",
+              f"{revision_coverage['share_multi_vintage_periods']:.1%}")
+    v2.metric("Observed changed-vintage events",
+              f"{int(revision_coverage['observed_changed_events']):,}")
+    v3.metric("Follow-up vintages",
+              f"{int(revision_coverage['followup_vintages']):,}")
+    v4.metric(
+        "Comparable follow-ups",
+        f"{revision_coverage['share_measurable_followup_vintages']:.1%}"
+        if np.isfinite(revision_coverage[
+            "share_measurable_followup_vintages"
+        ]) else "N/A",
+    )
+    v5.metric(
+        "Changes / comparable follow-ups",
+        f"{revision_coverage['observed_change_rate_per_measurable_followup_vintage']:.1%}"
+        if np.isfinite(revision_coverage[
+            "observed_change_rate_per_measurable_followup_vintage"
+        ]) else "N/A",
+    )
+    st.caption(
+        "Comparability requires at least one tracked concept (ROA or positive "
+        "book equity) to be available in both adjacent vintages. The comparable "
+        "follow-up share exposes missing concept coverage; the change rate is "
+        "reported both per all follow-ups and per comparable follow-up. Neither "
+        "is a true restatement rate: provider archives may omit amendments, and "
+        "numeric changes are not classified as errors."
+    )
+    if not revision_coverage_by_form.empty:
+        st.dataframe(revision_coverage_by_form, use_container_width=True)
+    st.markdown("**Observed changed-vintage event ledger**")
+    if revision_events.empty:
+        st.info("No measurable changed-vintage events were observed in the supplied filing history.")
+    else:
+        st.dataframe(
+            revision_events.sort_values("available_date", ascending=False).head(25),
+            use_container_width=True,
+        )
+        st.download_button(
+            "Download accession-linked revision event ledger",
+            data=revision_events.to_csv(index=False).encode("utf-8"),
+            file_name="filing_revision_event_ledger.csv",
+            mime="text/csv",
+        )
+    st.markdown("**Post-publication event study**")
+    st.caption(
+        "Each filing is mapped to the first month-end strictly after its "
+        "conservative public-availability date. The study measures subsequent "
+        "1-, 3- and 6-month returns relative to an equal-weight peer benchmark "
+        "that excludes the event security. This is descriptive event timing, "
+        "not a causal announcement effect; first observed vintages are not "
+        "consensus earnings surprises and may not be the issuer's first-ever "
+        "filing when provider history is incomplete. The 3- and 6-month windows "
+        "overlap, and the event-type × horizon p-value family receives BH correction."
+    )
+    if filing_event_summary.empty:
+        st.info("No filing events have a complete post-availability return window in the selected sample.")
+    else:
+        st.dataframe(
+            filing_event_summary.style.format({
+                "Mean abnormal 1m": "{:.2%}",
+                "Mean abnormal 3m": "{:.2%}",
+                "Mean abnormal 6m": "{:.2%}",
+                "HAC t-stat 1m": "{:.2f}",
+                "HAC t-stat 3m": "{:.2f}",
+                "HAC t-stat 6m": "{:.2f}",
+                "HAC p-value 1m": "{:.3f}",
+                "HAC p-value 3m": "{:.3f}",
+                "HAC p-value 6m": "{:.3f}",
+                "BH q-value 1m": "{:.3f}",
+                "BH q-value 3m": "{:.3f}",
+                "BH q-value 6m": "{:.3f}",
+            }),
+            use_container_width=True,
+        )
+        event_plot = filing_event_monthly.reset_index()
+        fig = px.line(
+            event_plot,
+            x="formation_date",
+            y="mean_abnormal_1m",
+            color="event_type",
+            title="Post-filing one-month peer-adjusted returns",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(yaxis_tickformat=".1%", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+        st.download_button(
+            "Download filing event-study panel",
+            data=filing_event_panel.to_csv(index=False).encode("utf-8"),
+            file_name="filing_availability_event_study.csv",
+            mime="text/csv",
+        )
+
+    revision_download = pd.concat(
+        {
+            "model_summary": revision_model_summary,
+            "feature_summary": revision_feature_summary,
+            "monthly_diagnostics": revision_monthly_diagnostics,
+            "baseline_predictions": revision_predictions["Baseline"],
+            "augmented_predictions": revision_predictions["Baseline + revisions"],
+            "forward_returns": revision_predictions["Realised forward returns"],
+            "coverage_by_asset": revision_coverage_by_asset.set_index("asset"),
+        },
+        axis=1,
+    )
+    st.download_button(
+        "Download filing-revision study",
+        data=revision_download.to_csv().encode("utf-8"),
+        file_name="filing_revision_incremental_study.csv",
+        mime="text/csv",
+    )
+    st.caption(
+        "Input snapshot fingerprints · prices "
+        + revision_manifest["input_snapshot"]["price_panel_sha256"][:12]
+        + " · filings "
+        + revision_manifest["input_snapshot"]["filing_panel_sha256"][:12]
+    )
+    st.download_button(
+        "Download reproducibility manifest",
+        data=manifest_to_json(revision_manifest),
+        file_name="qr1_filing_revision_experiment_manifest.json",
+        mime="application/json",
+    )
+
     st.download_button(
         "Download multi-factor research outputs",
         data=pd.concat(

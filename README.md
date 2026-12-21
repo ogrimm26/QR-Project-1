@@ -50,7 +50,7 @@ Deterministic synthetic market and filing data exercise the research pipeline an
 
 - Historical adjusted prices are retrieved through `yfinance`; company facts are retrieved from SEC `data.sec.gov`.
 - Provide a descriptive SEC User-Agent containing a contact email.
-- Filing accession numbers are retained when joining SEC observations. Because the Company Facts API does not supply intraday availability times, the project conservatively makes filing data available from the following calendar day.
+- Filing accession numbers, forms and SEC acceptance timestamps (where available from submissions metadata) are retained. Partial amendment vintages are preserved by carrying forward each unreported concept only from an earlier vintage of the same fiscal period; values are never backfilled from later filings. The conservative public-availability proxy remains the calendar day after filingDate, while acceptance time is retained for audit.
 - SEC Company Facts is an extracted XBRL feed, not a complete historical restatement archive. Issuer-specific concepts and dimensional facts may be absent.
 
 ### Sharadar point-in-time
@@ -108,7 +108,10 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/data.py` — synthetic market data
 - `src/qr_project/factors.py` — price-factor construction
 - `src/qr_project/fundamentals.py` — synthetic filings, revisions and point-in-time accounting signals
-- `src/qr_project/fundamental_revisions.py` — point-in-time vintage-to-vintage revision momentum, acceleration and filing freshness
+- `src/qr_project/fundamental_revisions.py` — point-in-time vintage-to-vintage revision momentum, acceleration, freshness and vintage-depth coverage
+- `src/qr_project/revision_study.py` — matched-sample, strictly walk-forward incremental-value tests
+- `src/qr_project/filing_event_study.py` — conservative post-availability event timing and peer-adjusted returns
+- `src/qr_project/experiment_manifest.py` — input-panel SHA-256 fingerprints and JSON experiment manifests
 - `src/qr_project/sec_edgar.py` — SEC company-facts and market-price adapter
 - `src/qr_project/sharadar.py` — Sharadar filings, prices, delisting events and S&P 500 membership
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
@@ -125,7 +128,7 @@ The current proportional cost model does **not** model cash yield, financing, st
 - Sharadar coverage and historical action detail depend on subscription and provider coverage. Current identifier mappings still require further historical lineage validation.
 - A manually entered universe is not survivorship-bias-free.
 - Return-derived network edges are predictive associations, not causal or verified supply-chain links.
-- Filing revision surprise is a same-period ROA vintage change, not a consensus earnings surprise.
+- Filing-vintage changes are not analyst-consensus earnings surprises. SEC Company Facts and provider as-reported feeds may not contain every amendment or restatement vintage; observed-change rates are not true restatement rates.
 - The model comparison uses fixed research-baseline hyperparameters rather than a fully nested selection procedure.
 - Transaction costs are stylised; financing, borrow, market impact, capacity and all execution constraints are not fully represented.
 

@@ -17,6 +17,11 @@ from scipy.stats import norm
 
 from qr_project.research import information_coefficients
 from qr_project.fundamentals import build_pit_fundamental_characteristics
+from qr_project.fundamental_revisions import (
+    REVISION_FIELDS,
+    build_pit_revision_characteristics,
+    standardize_revision_characteristics,
+)
 
 
 SIGNAL_SPECS = [
@@ -33,7 +38,7 @@ SIGNAL_SPECS = [
     ("H11", "Filing freshness", "filing_freshness", 1, "More recently disclosed accounting information is more informative."),
     ("H12", "Filing timeliness", "filing_timeliness", 1, "Faster reporting predicts stronger future performance."),
     ("H13", "Price–fundamental confirmation", "price_fundamental_confirmation", 1, "Momentum confirmed by profitability is more informative."),
-    ("H14", "Filing revision surprise", "filing_revision_surprise", 1, "Upward revisions to previously reported profitability predict future returns."),
+    ("H14", "ROA revision momentum", "roa_revision_momentum", 1, "Positive changes in previously reported return on assets predict future returns."),
 ]
 
 
@@ -68,7 +73,12 @@ def _filing_information_panels(
     assets: pd.Index,
     filings: pd.DataFrame,
 ) -> dict[str, pd.DataFrame]:
-    names = ("roa_trend", "filing_revision_surprise", "filing_freshness", "filing_timeliness")
+    names = (
+        "roa_trend", "filing_revision_surprise", "filing_freshness",
+        "filing_timeliness", "roa_revision_momentum",
+        "roa_revision_acceleration", "book_equity_revision_momentum",
+        "revision_count_lookback", "days_since_last_revision", "filing_age_days",
+    )
     output = {
         name: pd.DataFrame(np.nan, index=dates, columns=assets)
         for name in names
@@ -123,22 +133,30 @@ def _filing_information_panels(
                         float(latest_roa["roa"]) - float(prior_roa["roa"])
                     )
 
-            # Compare the latest known vintage with the immediately preceding
-            # vintage for each fiscal period. Use the most recently published
-            # revision; do not confuse a new quarter with a revision.
-            revisions = []
-            for _, period_group in known.loc[
-                known["asset"] == asset
-            ].dropna(subset=["roa"]).groupby("fiscal_period_end"):
-                period_group = period_group.sort_values("available_date")
-                if len(period_group) >= 2:
-                    revisions.append((
-                        period_group.iloc[-1]["available_date"],
-                        float(period_group.iloc[-1]["roa"] - period_group.iloc[-2]["roa"]),
-                    ))
-            if revisions:
-                revisions.sort(key=lambda item: item[0])
-                output["filing_revision_surprise"].at[date, asset] = revisions[-1][1]
+    revision_required = {
+        "asset", "fiscal_period_end", "available_date", "revision",
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "total_debt", "shares_outstanding",
+    }
+    if {"asset", "fiscal_period_end", "available_date",
+        "operating_income", "total_assets"}.issubset(frame.columns):
+        revision_frame = frame.copy()
+        for field in revision_required.difference(revision_frame.columns):
+            if field == "revision":
+                revision_frame[field] = 0
+            elif field == "shares_outstanding":
+                revision_frame[field] = 1.0
+            else:
+                revision_frame[field] = np.nan
+        axis_panel = pd.DataFrame(np.nan, index=dates, columns=assets)
+        revision_panels = build_pit_revision_characteristics(
+            axis_panel, revision_frame
+        )
+        for name, panel in revision_panels.items():
+            output[name] = panel
+        # Retain the historical H14 key for downstream consumers while making
+        # the economic definition explicit in the predeclared signal catalogue.
+        output["filing_revision_surprise"] = output["roa_revision_momentum"]
     return output
 
 
@@ -211,11 +229,20 @@ def build_hypothesis_features(
     filing_panels = _filing_information_panels(
         prices.index, prices.columns, filings
     )
-    filing_standardized = {}
+    revision_names = set(REVISION_FIELDS) | {"filing_revision_surprise"}
+    revision_panels = {
+        name: frame for name, frame in filing_panels.items()
+        if name in revision_names
+    }
+    filing_standardized = standardize_revision_characteristics(revision_panels)
     for name, frame in filing_panels.items():
+        if name in revision_names:
+            continue
         mean = frame.mean(axis=1)
         std = frame.std(axis=1, ddof=0).replace(0.0, np.nan)
-        filing_standardized[name] = frame.sub(mean, axis=0).div(std, axis=0).clip(-3, 3)
+        filing_standardized[name] = frame.sub(mean, axis=0).div(
+            std, axis=0
+        ).clip(-3, 3)
     signals.update(filing_standardized)
 
     signals["price_fundamental_confirmation"] = pd.DataFrame(

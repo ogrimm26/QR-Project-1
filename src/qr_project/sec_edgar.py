@@ -17,6 +17,7 @@ import pandas as pd
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 
 # Standard US-GAAP tags, ordered by preferred specificity/availability.
 CONCEPTS = {
@@ -111,7 +112,11 @@ def _period_value(
 
 
 def company_facts_to_filings(
-    companyfacts: dict, ticker: str, *, include_forms: tuple[str, ...] = ("10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
+    companyfacts: dict,
+    ticker: str,
+    *,
+    submissions: dict | None = None,
+    include_forms: tuple[str, ...] = ("10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"),
 ) -> pd.DataFrame:
     """Convert SEC Company Facts into the project's filing-vintage schema.
 
@@ -126,6 +131,18 @@ def company_facts_to_filings(
     }
     if not facts_root:
         raise ValueError(f"No standard US-GAAP company facts found for {ticker}")
+
+    accepted_by_accession = {}
+    if submissions is not None:
+        recent = submissions.get("filings", {}).get("recent", {})
+        accession_numbers = recent.get("accessionNumber", [])
+        acceptance_times = recent.get("acceptanceDateTime", [])
+        for accession, accepted_at in zip(
+            accession_numbers, acceptance_times, strict=False
+        ):
+            accepted_by_accession[accession] = pd.to_datetime(
+                accepted_at, utc=True, errors="coerce"
+            )
 
     # Gather accession/end pairs from all mapped concepts.
     filings = {}
@@ -146,13 +163,9 @@ def company_facts_to_filings(
             values[field] = _period_value(facts_root, tags, field, accession, end, filed)
         current_debt = values.pop("total_debt")
         noncurrent_debt = values.pop("long_term_debt_noncurrent")
-        if current_debt is None and noncurrent_debt is None:
-            continue
-        values["total_debt"] = (current_debt or 0.0) + (noncurrent_debt or 0.0)
-        if any(values.get(field) is None for field in (
-            "book_equity", "total_assets", "revenue", "gross_profit",
-            "operating_income", "shares_outstanding",
-        )):
+        values["_debt_current"] = current_debt
+        values["_debt_noncurrent"] = noncurrent_debt
+        if all(value is None for value in values.values()):
             continue
         rows.append({
             "asset": ticker.upper(),
@@ -161,6 +174,7 @@ def company_facts_to_filings(
             # Filing date has no intraday timestamp; use the next calendar day
             # to avoid assuming a filing was public before that day's close.
             "available_date": pd.Timestamp(filed) + pd.Timedelta(days=1),
+            "accepted_at": accepted_by_accession.get(accession, pd.NaT),
             "revision": 0,  # assigned chronologically below per fiscal period
             "accession": accession,
             "form": metadata["form"],
@@ -170,12 +184,39 @@ def company_facts_to_filings(
 
     if not rows:
         raise ValueError(
-            f"No complete supported XBRL filing observations found for {ticker}. "
-            "The issuer may use non-standard tags or omit required concepts."
+            f"No supported XBRL filing observations found for {ticker}. "
+            "The issuer may use non-standard tags or omit mapped concepts."
         )
     frame = pd.DataFrame(rows).sort_values(
         ["asset", "fiscal_period_end", "available_date", "accession"]
     ).drop_duplicates(["asset", "fiscal_period_end", "available_date"], keep="last")
+    carried_fields = [
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "shares_outstanding",
+        "_debt_current", "_debt_noncurrent",
+    ]
+    for field in carried_fields:
+        frame[field] = pd.to_numeric(frame[field], errors="coerce")
+    # Amendments often contain only the concepts they change. Carry each
+    # concept forward within its own fiscal-period vintage history, never
+    # backward from a later filing. This preserves partial amendments without
+    # pretending an omitted concept was restated.
+    frame[carried_fields] = frame.groupby(
+        ["asset", "fiscal_period_end"], sort=False
+    )[carried_fields].ffill()
+    frame["total_debt"] = frame[
+        ["_debt_current", "_debt_noncurrent"]
+    ].sum(axis=1, min_count=1)
+    frame = frame.dropna(subset=["total_assets", "shares_outstanding"])
+    frame = frame.loc[
+        (frame["total_assets"] > 0) & (frame["shares_outstanding"] > 0)
+    ].copy()
+    frame = frame.drop(columns=["_debt_current", "_debt_noncurrent"])
+    if frame.empty:
+        raise ValueError(
+            f"No usable supported XBRL filing observations found for {ticker}. "
+            "The issuer may omit required denominator concepts."
+        )
     frame["revision"] = frame.groupby(["asset", "fiscal_period_end"]).cumcount()
     return frame.reset_index(drop=True)
 
@@ -186,10 +227,15 @@ def fetch_sec_filings(
     """Fetch point-in-time filing facts for a small ticker universe."""
     agent = user_agent or os.getenv("SEC_USER_AGENT", "")
     cik_map = resolve_tickers(tickers, agent)
+    time.sleep(max(0.0, pause_seconds))
     frames = []
     for ticker, cik in cik_map.items():
         payload = _get_json(SEC_FACTS_URL.format(cik=cik), agent)
-        frames.append(company_facts_to_filings(payload, ticker))
+        time.sleep(max(0.0, pause_seconds))
+        submissions = _get_json(SEC_SUBMISSIONS_URL.format(cik=cik), agent)
+        frames.append(
+            company_facts_to_filings(payload, ticker, submissions=submissions)
+        )
         time.sleep(max(0.0, pause_seconds))
     return pd.concat(frames, ignore_index=True)
 
