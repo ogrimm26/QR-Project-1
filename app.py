@@ -1104,21 +1104,27 @@ with tab_multi:
 with tab_ablation:
     st.subheader("Does network information add out-of-sample value?")
     st.caption(
-        "Four Ridge specifications are refit at every formation date using only "
-        "strictly prior labels. Baseline, raw peer momentum, neutralised peer momentum, "
-        "and degree-matched placebo are evaluated on one common date–asset sample. "
-        "Portfolios are dollar-neutral (100% long / 100% short) and use the selected "
-        "one-way trading cost. This is an ablation, not a causal identification design."
+        "Seven Ridge specifications are refit at every formation date using only "
+        "strictly prior labels. They isolate directed peer momentum, network in-strength, "
+        "their combination, a symmetric correlation baseline, neutralised peer momentum, "
+        "and a degree-matched placebo against one non-network baseline. Portfolios are "
+        "dollar-neutral (100% long / 100% short) and use the selected one-way trading cost. "
+        "This is an ablation, not a causal identification design."
     )
     st.info(
         "Common-sample rule: an asset-date is retained only when every baseline feature, "
-        "all four network features, and the next-period target are observed. This makes "
+        "all five candidate network features, and the next-period target are observed. This makes "
         "the variants directly comparable, at the cost of reducing coverage."
     )
     st.dataframe(
         network_ablation_summary.style.format({
             "Mean rank IC": "{:.3f}", "IC HAC t-stat": "{:.2f}",
             "IC HAC p-value": "{:.3f}", "OOS R²": "{:.3f}",
+            "Incremental mean rank IC": "{:+.3f}",
+            "Incremental IC HAC t-stat": "{:.2f}",
+            "Incremental IC HAC p-value": "{:.3f}",
+            "Incremental IC q-value": "{:.3f}",
+            "Incremental OOS R²": "{:+.3f}",
             "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
             "Max drawdown": "{:.2%}", "Mean one-way turnover": "{:.1%}",
             "Common target observations": "{:,.0f}",
