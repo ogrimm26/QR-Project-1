@@ -61,6 +61,7 @@ def evaluate_revision_incremental_value(
     revision_features: dict[str, pd.DataFrame],
     forward_returns: pd.DataFrame,
     *,
+    diagnostic_features: dict[str, pd.DataFrame] | None = None,
     train_window: int = 60,
     min_train_months: int = 24,
     ridge_alpha: float = 10.0,
@@ -79,6 +80,17 @@ def evaluate_revision_incremental_value(
     revision-feature ICs are exploratory and receive one BH correction.
     """
     _validate_panels(baseline_features, revision_features, forward_returns)
+    diagnostic_features = (
+        revision_features if diagnostic_features is None else diagnostic_features
+    )
+    if not diagnostic_features:
+        raise ValueError("diagnostic_features must be non-empty")
+    first = next(iter(baseline_features.values()))
+    for name, frame in diagnostic_features.items():
+        if not frame.index.equals(first.index) or not frame.columns.equals(
+            first.columns
+        ):
+            raise ValueError(f"diagnostic feature {name} must have identical axes")
     if train_window < 1 or min_train_months < 2 or min_train_months > train_window:
         raise ValueError("invalid training-window configuration")
     if ridge_alpha < 0:
@@ -173,7 +185,7 @@ def evaluate_revision_incremental_value(
 
     feature_rows = []
     feature_p_values = []
-    for name, panel in revision_features.items():
+    for name, panel in diagnostic_features.items():
         # Exploratory univariate diagnostics use each feature's own available
         # sample; the nested model comparison above remains strictly matched.
         ic = information_coefficients(panel, forward_returns)["Rank IC"]
