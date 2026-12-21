@@ -35,6 +35,7 @@ from qr_project.fundamentals import (
 from qr_project.fundamental_revisions import (
     build_pit_revision_characteristics,
     revision_coverage_summary,
+    revision_event_ledger,
     standardize_revision_characteristics,
 )
 from qr_project.revision_study import evaluate_revision_incremental_value
@@ -489,6 +490,7 @@ revision_baseline_features["filing_freshness"] = hypothesis_signals[
 revision_coverage, revision_coverage_by_asset, revision_coverage_by_form = (
     revision_coverage_summary(filings)
 )
+revision_events = revision_event_ledger(filings)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
     standardized, realised, train_window=60, min_train_months=24,
@@ -883,6 +885,20 @@ with tab_multi:
     )
     if not revision_coverage_by_form.empty:
         st.dataframe(revision_coverage_by_form, use_container_width=True)
+    st.markdown("**Observed changed-vintage event ledger**")
+    if revision_events.empty:
+        st.info("No measurable changed-vintage events were observed in the supplied filing history.")
+    else:
+        st.dataframe(
+            revision_events.sort_values("available_date", ascending=False).head(25),
+            use_container_width=True,
+        )
+        st.download_button(
+            "Download accession-linked revision event ledger",
+            data=revision_events.to_csv(index=False).encode("utf-8"),
+            file_name="filing_revision_event_ledger.csv",
+            mime="text/csv",
+        )
     revision_download = pd.concat(
         {
             "model_summary": revision_model_summary,
