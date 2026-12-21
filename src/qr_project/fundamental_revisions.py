@@ -190,10 +190,10 @@ def build_pit_revision_characteristics(
                 known_comparisons["roa_comparable"]
                 | known_comparisons["book_equity_comparable"]
             )
-            if measurable_any.any():
-                changed_events = known_comparisons.loc[
-                    known_comparisons["is_changed_event"]
-                ]
+            changed_events = known_comparisons.loc[
+                known_comparisons["is_changed_event"]
+            ]
+            if measurable_any.all():
                 recent_events = changed_events.loc[
                     changed_events["available_date"]
                     >= date - pd.Timedelta(days=lookback_days)
@@ -201,40 +201,40 @@ def build_pit_revision_characteristics(
                 output["revision_count_lookback"].loc[date, asset] = len(
                     recent_events
                 )
-                if not changed_events.empty:
-                    latest_revision_date = changed_events["available_date"].max()
-                    output["days_since_last_revision"].loc[date, asset] = (
-                        date - latest_revision_date
-                    ).days
+            else:
+                output["revision_count_lookback"].loc[date, asset] = np.nan
+            if not changed_events.empty:
+                latest_revision_date = changed_events["available_date"].max()
+                output["days_since_last_revision"].loc[date, asset] = (
+                    date - latest_revision_date
+                ).days
 
-            roa_comparisons = known_comparisons.loc[
-                known_comparisons["roa_comparable"]
-            ]
-            roa_changes = roa_comparisons["roa_revision"].tail(momentum_events)
-            if not roa_changes.empty:
+            # Keep each accounting concept's momentum missing when any observed
+            # follow-up vintage lacks that concept. Never turn partial coverage
+            # into a zero or silently understate the cumulative change.
+            if known_comparisons["roa_comparable"].all():
+                roa_changes = known_comparisons["roa_revision"].tail(
+                    momentum_events
+                )
                 output["roa_revision_momentum"].loc[date, asset] = float(
                     roa_changes.sum()
                 )
-            # Aggregate simultaneous fiscal-period revisions by publication
-            # date before differencing; unchanged comparable vintages contribute
-            # zero, so acceleration is not based only on non-zero events.
-            roa_by_publication = (
-                roa_comparisons.groupby("available_date")["roa_revision"]
-                .sum(min_count=1)
-                .dropna()
-            )
-            if len(roa_by_publication) >= 2:
-                output["roa_revision_acceleration"].loc[date, asset] = float(
-                    roa_by_publication.iloc[-1] - roa_by_publication.iloc[-2]
+                # Aggregate simultaneous fiscal-period revisions by publication
+                # date; unchanged comparable vintages contribute zero.
+                roa_by_publication = (
+                    known_comparisons.groupby("available_date")["roa_revision"]
+                    .sum(min_count=1)
+                    .dropna()
                 )
+                if len(roa_by_publication) >= 2:
+                    output["roa_revision_acceleration"].loc[date, asset] = float(
+                        roa_by_publication.iloc[-1] - roa_by_publication.iloc[-2]
+                    )
 
-            book_comparisons = known_comparisons.loc[
-                known_comparisons["book_equity_comparable"]
-            ]
-            book_changes = book_comparisons["book_equity_revision"].tail(
-                momentum_events
-            )
-            if not book_changes.empty and (book_changes > -1.0).all():
+            if known_comparisons["book_equity_comparable"].all():
+                book_changes = known_comparisons["book_equity_revision"].tail(
+                    momentum_events
+                )
                 output["book_equity_revision_momentum"].loc[date, asset] = float(
                     np.log1p(book_changes).sum()
                 )
