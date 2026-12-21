@@ -459,62 +459,63 @@ def build_network_characteristics(
             ).median(axis=1)
         in_strength.loc[date] = strength
 
-        matrix = weights.to_numpy(dtype=float)
-        edge_mask = matrix > 0.0
-        edge_indices = np.argwhere(edge_mask)
-        current_edges = {
-            (int(source), int(target)) for source, target in edge_indices
-        }
-        incoming = {
-            target: set(np.flatnonzero(edge_mask[:, target]).tolist())
-            for target in range(len(assets))
-        }
-        in_degree = edge_mask.sum(axis=0).astype(int)
-        out_degree = edge_mask.sum(axis=1).astype(int)
-        concentration = np.square(matrix).sum(axis=0)
-        effective = np.divide(
-            1.0, concentration,
-            out=np.full(len(assets), np.nan, dtype=float),
-            where=concentration > 0.0,
-        )
-        incoming_jaccard = np.full(len(assets), np.nan, dtype=float)
-        if previous_incoming is not None:
-            for target in range(len(assets)):
-                prior = previous_incoming[target]
-                current_set = incoming[target]
-                union = prior | current_set
+        if return_diagnostics:
+            matrix = weights.to_numpy(dtype=float)
+            edge_mask = matrix > 0.0
+            edge_indices = np.argwhere(edge_mask)
+            current_edges = {
+                (int(source), int(target)) for source, target in edge_indices
+            }
+            incoming = {
+                target: set(np.flatnonzero(edge_mask[:, target]).tolist())
+                for target in range(len(assets))
+            }
+            in_degree = edge_mask.sum(axis=0).astype(int)
+            out_degree = edge_mask.sum(axis=1).astype(int)
+            concentration = np.square(matrix).sum(axis=0)
+            effective = np.divide(
+                1.0, concentration,
+                out=np.full(len(assets), np.nan, dtype=float),
+                where=concentration > 0.0,
+            )
+            incoming_jaccard = np.full(len(assets), np.nan, dtype=float)
+            if previous_incoming is not None:
+                for target in range(len(assets)):
+                    prior = previous_incoming[target]
+                    current_set = incoming[target]
+                    union = prior | current_set
+                    if union:
+                        incoming_jaccard[target] = len(prior & current_set) / len(union)
+            edge_jaccard = np.nan
+            if previous_edges is not None:
+                union = previous_edges | current_edges
                 if union:
-                    incoming_jaccard[target] = len(prior & current_set) / len(union)
-        edge_jaccard = np.nan
-        if previous_edges is not None:
-            union = previous_edges | current_edges
-            if union:
-                edge_jaccard = len(previous_edges & current_edges) / len(union)
-        edge_count = len(current_edges)
-        structure_asset_rows.append((
-            date,
-            pd.DataFrame({
-                "in_degree": in_degree,
-                "out_degree": out_degree,
-                "in_strength": strength.reindex(assets).to_numpy(dtype=float),
-                "effective_neighbours": effective,
-                "incoming_edge_jaccard": incoming_jaccard,
-            }, index=assets),
-        ))
-        structure_rows.append({
-            "date": date,
-            "edge_count": edge_count,
-            "edge_density": edge_count / max(len(assets) * (len(assets) - 1), 1),
-            "mean_in_degree": float(in_degree.mean()),
-            "mean_out_degree": float(out_degree.mean()),
-            "mean_in_strength": float(strength.mean()),
-            "mean_effective_neighbours": float(np.nanmean(effective)) if np.isfinite(effective).any() else np.nan,
-            "edge_jaccard": edge_jaccard,
-            "edge_turnover": 1.0 - edge_jaccard if np.isfinite(edge_jaccard) else np.nan,
-            "mean_incoming_edge_jaccard": float(np.nanmean(incoming_jaccard)) if np.isfinite(incoming_jaccard).any() else np.nan,
-        })
-        previous_edges = current_edges
-        previous_incoming = incoming
+                    edge_jaccard = len(previous_edges & current_edges) / len(union)
+            edge_count = len(current_edges)
+            structure_asset_rows.append((
+                date,
+                pd.DataFrame({
+                    "in_degree": in_degree,
+                    "out_degree": out_degree,
+                    "in_strength": strength.reindex(assets).to_numpy(dtype=float),
+                    "effective_neighbours": effective,
+                    "incoming_edge_jaccard": incoming_jaccard,
+                }, index=assets),
+            ))
+            structure_rows.append({
+                "date": date,
+                "edge_count": edge_count,
+                "edge_density": edge_count / max(len(assets) * (len(assets) - 1), 1),
+                "mean_in_degree": float(in_degree.mean()),
+                "mean_out_degree": float(out_degree.mean()),
+                "mean_in_strength": float(strength.mean()),
+                "mean_effective_neighbours": float(np.nanmean(effective)) if np.isfinite(effective).any() else np.nan,
+                "edge_jaccard": edge_jaccard,
+                "edge_turnover": 1.0 - edge_jaccard if np.isfinite(edge_jaccard) else np.nan,
+                "mean_incoming_edge_jaccard": float(np.nanmean(incoming_jaccard)) if np.isfinite(incoming_jaccard).any() else np.nan,
+            })
+            previous_edges = current_edges
+            previous_incoming = incoming
 
     excess_peer_momentum = peer_momentum - placebo_peer_momentum
     neutral_peer_momentum = neutralize_cross_sectional_signal(
