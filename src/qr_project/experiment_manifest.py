@@ -32,6 +32,23 @@ def dataframe_fingerprint(frame: pd.DataFrame) -> str:
     return digest.hexdigest()
 
 
+def _redact_configuration(value: Any) -> Any:
+    """Recursively redact credential-like configuration fields."""
+    sensitive = ("api_key", "token", "secret", "password", "credential")
+    if isinstance(value, dict):
+        return {
+            str(key): (
+                "[REDACTED]"
+                if any(term in str(key).lower() for term in sensitive)
+                else _redact_configuration(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_configuration(item) for item in value]
+    return value
+
+
 def build_research_manifest(
     prices: pd.DataFrame,
     forward_returns: pd.DataFrame,
@@ -83,8 +100,8 @@ def build_research_manifest(
             "strictly after available_date."
         ),
         "input_snapshot": snapshot,
-        "run_configuration": run_configuration,
-        "model_configuration": model_configuration,
+        "run_configuration": _redact_configuration(run_configuration),
+        "model_configuration": _redact_configuration(model_configuration),
         "software": {
             "python": platform.python_version(),
             "pandas": pd.__version__,
