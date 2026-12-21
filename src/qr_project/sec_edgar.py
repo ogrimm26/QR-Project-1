@@ -230,6 +230,7 @@ def fetch_sec_filings(
     frames = []
     for ticker, cik in cik_map.items():
         payload = _get_json(SEC_FACTS_URL.format(cik=cik), agent)
+        time.sleep(max(0.0, pause_seconds))
         submissions = _get_json(SEC_SUBMISSIONS_URL.format(cik=cik), agent)
         frames.append(
             company_facts_to_filings(payload, ticker, submissions=submissions)
