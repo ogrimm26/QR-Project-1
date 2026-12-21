@@ -129,11 +129,14 @@ def build_pit_revision_characteristics(
     but they reset filing age. Missing concepts remain missing, not zero.
     """
     if (
-        prices.empty
+        not isinstance(prices.index, pd.DatetimeIndex)
+        or prices.empty
         or not prices.index.is_monotonic_increasing
         or prices.index.has_duplicates
+        or prices.index.to_period("M").has_duplicates
+        or prices.columns.has_duplicates
     ):
-        raise ValueError("prices must have a non-empty, unique increasing date index")
+        raise ValueError("prices must have non-empty, unique increasing monthly axes")
     if lookback_days < 1:
         raise ValueError("lookback_days must be positive")
     if momentum_events < 1:
