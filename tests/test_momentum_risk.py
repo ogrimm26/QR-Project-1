@@ -52,7 +52,7 @@ def test_risk_scalers_decrease_with_higher_volatility_and_downside_risk():
     })
     scalers = build_momentum_risk_scalers(states, target_volatility=0.10)
 
-    assert scalers["inverse_volatility"].is_monotonic_decreasing
+    assert scalers["market_inverse_volatility"].is_monotonic_decreasing
     assert scalers["drawdown_volatility"].is_monotonic_decreasing
     assert scalers["negative_skew_volatility"].is_monotonic_decreasing
     assert scalers.min().min() >= 0.25
