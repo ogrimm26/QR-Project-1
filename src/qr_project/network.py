@@ -544,10 +544,11 @@ def build_network_characteristics(
         "edge_count", "edge_density", "mean_in_degree", "mean_out_degree",
         "mean_in_strength", "mean_effective_neighbours", "edge_jaccard",
         "edge_turnover", "mean_incoming_edge_jaccard",
+        "mean_placebo_dispersion",
     ]
     asset_columns = [
         "in_degree", "out_degree", "in_strength", "effective_neighbours",
-        "incoming_edge_jaccard",
+        "incoming_edge_jaccard", "placebo_peer_momentum_sd",
     ]
     summary = (
         pd.DataFrame(structure_rows).set_index("date")
