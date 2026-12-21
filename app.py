@@ -438,11 +438,20 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
 # characteristics; revision variables are added without changing the target,
 # training window, regularisation, or asset-date evaluation sample.
 revision_raw = build_pit_revision_characteristics(prices, filings)
+revision_eligibility = standardized["momentum_12_1"].notna()
 revision_model_raw = {
-    "ROA revision momentum": revision_raw["roa_revision_momentum"],
-    "Book-equity revision momentum": revision_raw["book_equity_revision_momentum"],
-    "Revision count (365d)": revision_raw["revision_count_lookback"],
-    "Filing freshness": -revision_raw["filing_age_days"],
+    "ROA revision momentum": revision_raw["roa_revision_momentum"].where(
+        revision_eligibility
+    ),
+    "Book-equity revision momentum": revision_raw[
+        "book_equity_revision_momentum"
+    ].where(revision_eligibility),
+    "Revision count (365d)": revision_raw["revision_count_lookback"].where(
+        revision_eligibility
+    ),
+    "Filing freshness": -revision_raw["filing_age_days"].where(
+        revision_eligibility
+    ),
 }
 revision_model_features = standardize_revision_characteristics(
     revision_model_raw
