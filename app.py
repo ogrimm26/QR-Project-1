@@ -39,6 +39,7 @@ from qr_project.fundamental_revisions import (
     standardize_revision_characteristics,
 )
 from qr_project.revision_study import evaluate_revision_incremental_value
+from qr_project.filing_event_study import filing_availability_event_study
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings, fetch_daily_dollar_volume
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
@@ -491,6 +492,9 @@ revision_coverage, revision_coverage_by_asset, revision_coverage_by_form = (
     revision_coverage_summary(filings)
 )
 revision_events = revision_event_ledger(filings)
+(
+    filing_event_summary, filing_event_monthly, filing_event_panel,
+) = filing_availability_event_study(prices, realised, filings)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
     standardized, realised, train_window=60, min_train_months=24,
@@ -899,6 +903,54 @@ with tab_multi:
             file_name="filing_revision_event_ledger.csv",
             mime="text/csv",
         )
+    st.markdown("**Post-publication event study**")
+    st.caption(
+        "Each filing is mapped to the first month-end strictly after its "
+        "conservative public-availability date. The study measures subsequent "
+        "1-, 3- and 6-month returns relative to an equal-weight peer benchmark "
+        "that excludes the event security. This is descriptive event timing, "
+        "not a causal announcement effect; first filings are not consensus "
+        "earnings surprises. Overlapping event windows are dependence-adjusted "
+        "and the event-type × horizon p-value family receives BH correction."
+    )
+    if filing_event_summary.empty:
+        st.info("No filing events have a complete post-availability return window in the selected sample.")
+    else:
+        st.dataframe(
+            filing_event_summary.style.format({
+                "Mean abnormal 1m": "{:.2%}",
+                "Mean abnormal 3m": "{:.2%}",
+                "Mean abnormal 6m": "{:.2%}",
+                "HAC t-stat 1m": "{:.2f}",
+                "HAC t-stat 3m": "{:.2f}",
+                "HAC t-stat 6m": "{:.2f}",
+                "HAC p-value 1m": "{:.3f}",
+                "HAC p-value 3m": "{:.3f}",
+                "HAC p-value 6m": "{:.3f}",
+                "BH q-value 1m": "{:.3f}",
+                "BH q-value 3m": "{:.3f}",
+                "BH q-value 6m": "{:.3f}",
+            }),
+            use_container_width=True,
+        )
+        event_plot = filing_event_monthly.reset_index()
+        fig = px.line(
+            event_plot,
+            x="formation_date",
+            y="mean_abnormal_1m",
+            color="event_type",
+            title="Post-filing one-month peer-adjusted returns",
+        )
+        fig.add_hline(y=0, line_dash="dash", line_color="gray")
+        fig.update_layout(yaxis_tickformat=".1%", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+        st.download_button(
+            "Download filing event-study panel",
+            data=filing_event_panel.to_csv(index=False).encode("utf-8"),
+            file_name="filing_availability_event_study.csv",
+            mime="text/csv",
+        )
+
     revision_download = pd.concat(
         {
             "model_summary": revision_model_summary,
