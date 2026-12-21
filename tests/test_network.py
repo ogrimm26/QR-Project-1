@@ -7,6 +7,7 @@ from qr_project.network import (
     degree_matched_random_weights,
     neutralize_cross_sectional_signal,
     estimate_lead_lag_network,
+    estimate_symmetric_correlation_network,
 )
 
 
@@ -32,6 +33,29 @@ def test_lead_lag_network_recovers_directed_source_to_target_edge():
     assert weights["A1"].sum() == pytest.approx(1.0)
     assert strength["A1"] > 0.1
     assert np.allclose(np.diag(weights), 0.0)
+
+
+def test_symmetric_correlation_network_has_symmetric_support():
+    rng = np.random.default_rng(42)
+    dates = pd.date_range("2010-01-31", periods=120, freq="ME")
+    assets = [f"A{i}" for i in range(20)]
+    returns = pd.DataFrame(
+        rng.normal(size=(120, 20)), index=dates, columns=assets
+    )
+    returns["A1"] = 0.9 * returns["A0"] + rng.normal(scale=0.2, size=120)
+
+    weights, strength = estimate_symmetric_correlation_network(
+        returns, n_neighbors=3, min_observations=60,
+        min_correlation=0.1,
+    )
+
+    support = weights.to_numpy() > 0.0
+    assert support[0, 1] and support[1, 0]
+    assert np.array_equal(support, support.T)
+    assert np.allclose(np.diag(weights), 0.0)
+    column_sums = weights.sum(axis=0)
+    assert np.allclose(column_sums[column_sums > 0.0], 1.0)
+    assert (strength >= 0.0).all()
 
 
 def test_lead_lag_network_is_sparse_and_requires_minimum_history():
@@ -77,6 +101,10 @@ def test_network_characteristics_are_point_in_time():
         baseline["network_in_strength"].loc[dates[40]],
         perturbed["network_in_strength"].loc[dates[40]],
     )
+    pd.testing.assert_series_equal(
+        baseline["peer_momentum_symmetric"].loc[dates[40]],
+        perturbed["peer_momentum_symmetric"].loc[dates[40]],
+    )
 
 
 def test_network_characteristics_have_expected_shape_and_lag():
@@ -96,8 +124,9 @@ def test_network_characteristics_have_expected_shape_and_lag():
     )
 
     assert set(result) == {
-        "peer_momentum", "network_in_strength", "peer_momentum_placebo",
-        "peer_momentum_excess", "peer_momentum_neutralized",
+        "peer_momentum", "peer_momentum_symmetric", "network_in_strength",
+        "peer_momentum_placebo", "peer_momentum_excess",
+        "peer_momentum_neutralized",
     }
     for frame in result.values():
         assert frame.index.equals(dates)
