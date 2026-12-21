@@ -1174,6 +1174,33 @@ with tab_ablation:
         mime="text/csv",
     )
 
+    st.subheader("Graph-parameter sensitivity")
+    st.caption(
+        "One parameter changes at a time around the 36-month / five-neighbour / "
+        "0.05 correlation-floor specification. When the selected universe exceeds "
+        "100 assets, this diagnostic uses a deterministic 100-asset subsample. "
+        "The table is descriptive: it does not select or optimise a setting."
+    )
+    st.dataframe(
+        network_sensitivity_summary.style.format({
+            "Correlation floor": "{:.2f}",
+            "Mean rank IC": "{:.3f}",
+            "Net CAGR": "{:.2%}",
+            "Net Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}",
+            "Mean one-way turnover": "{:.1%}",
+            "Sample assets": "{:,.0f}",
+            "Common target observations": "{:,.0f}",
+        }),
+        use_container_width=True,
+    )
+    st.download_button(
+        "Download graph sensitivity results",
+        data=network_sensitivity_summary.to_csv().encode("utf-8"),
+        file_name="network_parameter_sensitivity.csv",
+        mime="text/csv",
+    )
+
     st.subheader("Does network information add out-of-sample value?")
     st.caption(
         "Seven Ridge specifications are refit at every formation date using only "
