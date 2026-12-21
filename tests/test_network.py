@@ -4,7 +4,6 @@ import pytest
 
 from qr_project.network import (
     build_network_characteristics,
-    build_network_structure_diagnostics,
     degree_matched_random_weights,
     neutralize_cross_sectional_signal,
     estimate_lead_lag_network,
@@ -180,9 +179,12 @@ def test_network_structure_diagnostics_report_topology_and_edge_stability():
         rng.normal(scale=0.04, size=(60, 12)), index=dates, columns=assets
     )
 
-    summary, asset_panel = build_network_structure_diagnostics(
-        returns, window=24, n_neighbors=3, min_observations=12,
-        min_correlation=0.0,
+    momentum = pd.DataFrame(
+        rng.normal(size=(60, 12)), index=dates, columns=assets
+    )
+    _, summary, asset_panel = build_network_characteristics(
+        returns, momentum, window=24, n_neighbors=3, min_observations=12,
+        min_correlation=0.0, placebo_repeats=1, return_diagnostics=True,
     )
 
     assert summary.index.equals(dates[13:])
@@ -214,15 +216,20 @@ def test_network_structure_diagnostics_are_point_in_time():
         "window": 24, "n_neighbors": 3,
         "min_observations": 12, "min_correlation": 0.0,
     }
-    base_summary, base_assets = build_network_structure_diagnostics(
-        returns, **options
+    momentum = pd.DataFrame(
+        rng.normal(size=(60, 12)), index=dates, columns=assets
+    )
+    _, base_summary, base_assets = build_network_characteristics(
+        returns, momentum, placebo_repeats=1,
+        return_diagnostics=True, **options
     )
     changed = returns.copy()
     changed.loc[dates[40]:] = rng.normal(
         scale=0.2, size=changed.loc[dates[40]:].shape
     )
-    new_summary, new_assets = build_network_structure_diagnostics(
-        changed, **options
+    _, new_summary, new_assets = build_network_characteristics(
+        changed, momentum, placebo_repeats=1,
+        return_diagnostics=True, **options
     )
 
     pd.testing.assert_series_equal(
@@ -252,19 +259,12 @@ def test_network_builder_can_return_structure_diagnostics_in_same_pass():
     with_diagnostics, summary, asset_panel = build_network_characteristics(
         returns, momentum, return_diagnostics=True, **options
     )
-    standalone_summary, standalone_assets = build_network_structure_diagnostics(
-        returns,
-        window=18,
-        n_neighbors=3,
-        min_observations=12,
-        min_correlation=0.0,
-    )
-
     assert set(with_diagnostics) == set(features)
     for name in features:
         pd.testing.assert_frame_equal(with_diagnostics[name], features[name])
-    pd.testing.assert_frame_equal(summary, standalone_summary)
-    pd.testing.assert_frame_equal(asset_panel, standalone_assets)
+    assert summary.index.equals(dates[13:])
+    assert asset_panel.index.names == ["date", "asset"]
+    assert len(asset_panel) == len(summary) * len(assets)
 
 
 def test_network_rejects_invalid_false_discovery_rate():
