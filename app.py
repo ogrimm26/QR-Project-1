@@ -24,6 +24,10 @@ from qr_project.multifactor import (
 )
 from qr_project.network import build_network_characteristics
 from qr_project.network_sensitivity import evaluate_network_parameter_sensitivity
+from qr_project.momentum_risk import (
+    build_momentum_risk_states,
+    evaluate_momentum_risk_overlays,
+)
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
@@ -329,6 +333,19 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         quantile=quantile,
         cost_bps=cost_bps,
     )
+    momentum_risk_states = build_momentum_risk_states(network_returns)
+    (
+        momentum_risk_summary,
+        momentum_risk_regimes,
+        momentum_risk_monthly,
+    ) = evaluate_momentum_risk_overlays(
+        signal,
+        returns,
+        momentum_risk_states,
+        quantile=quantile,
+        cost_bps=cost_bps,
+        eligible=universe_mask,
+    )
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
@@ -449,6 +466,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         temporal_summary, temporal_diagnostics,
         network_structure_summary, network_asset_diagnostics,
         network_sensitivity_summary,
+        momentum_risk_states, momentum_risk_summary,
+        momentum_risk_regimes, momentum_risk_monthly,
         realised, market_cap_panel, industry_panel,
     )
 
@@ -529,6 +548,8 @@ def _cached_revision_research(
     temporal_summary, temporal_diagnostics,
     network_structure_summary, network_asset_diagnostics,
     network_sensitivity_summary,
+    momentum_risk_states, momentum_risk_summary,
+    momentum_risk_regimes, momentum_risk_monthly,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
