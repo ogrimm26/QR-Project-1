@@ -17,6 +17,7 @@ import pandas as pd
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 
 # Standard US-GAAP tags, ordered by preferred specificity/availability.
 CONCEPTS = {
@@ -111,7 +112,11 @@ def _period_value(
 
 
 def company_facts_to_filings(
-    companyfacts: dict, ticker: str, *, include_forms: tuple[str, ...] = ("10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
+    companyfacts: dict,
+    ticker: str,
+    *,
+    submissions: dict | None = None,
+    include_forms: tuple[str, ...] = ("10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"),
 ) -> pd.DataFrame:
     """Convert SEC Company Facts into the project's filing-vintage schema.
 
@@ -126,6 +131,18 @@ def company_facts_to_filings(
     }
     if not facts_root:
         raise ValueError(f"No standard US-GAAP company facts found for {ticker}")
+
+    accepted_by_accession = {}
+    if submissions is not None:
+        recent = submissions.get("filings", {}).get("recent", {})
+        accession_numbers = recent.get("accessionNumber", [])
+        acceptance_times = recent.get("acceptanceDateTime", [])
+        for accession, accepted_at in zip(
+            accession_numbers, acceptance_times, strict=False
+        ):
+            accepted_by_accession[accession] = pd.to_datetime(
+                accepted_at, utc=True, errors="coerce"
+            )
 
     # Gather accession/end pairs from all mapped concepts.
     filings = {}
@@ -157,6 +174,7 @@ def company_facts_to_filings(
             # Filing date has no intraday timestamp; use the next calendar day
             # to avoid assuming a filing was public before that day's close.
             "available_date": pd.Timestamp(filed) + pd.Timedelta(days=1),
+            "accepted_at": accepted_by_accession.get(accession, pd.NaT),
             "revision": 0,  # assigned chronologically below per fiscal period
             "accession": accession,
             "form": metadata["form"],
@@ -212,7 +230,10 @@ def fetch_sec_filings(
     frames = []
     for ticker, cik in cik_map.items():
         payload = _get_json(SEC_FACTS_URL.format(cik=cik), agent)
-        frames.append(company_facts_to_filings(payload, ticker))
+        submissions = _get_json(SEC_SUBMISSIONS_URL.format(cik=cik), agent)
+        frames.append(
+            company_facts_to_filings(payload, ticker, submissions=submissions)
+        )
         time.sleep(max(0.0, pause_seconds))
     return pd.concat(frames, ignore_index=True)
 
