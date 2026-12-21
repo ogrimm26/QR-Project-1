@@ -333,7 +333,8 @@ def test_backtest_exposure_scaler_holds_residual_cash():
 
     assert result.loc[dates[1], "gross_return"] == pytest.approx(0.10)
     assert result.loc[dates[2], "gross_return"] == pytest.approx(0.075)
-    assert result.loc[dates[1], "turnover"] == pytest.approx(0.0)
+    assert result.loc[dates[1], "turnover"] == pytest.approx(0.5)
+    assert result.loc[dates[2], "turnover"] > 0.0
 
 
 def test_backtest_rejects_invalid_exposure_scalers():
