@@ -142,6 +142,84 @@ def estimate_lead_lag_network(
     return weight_frame, strength_series
 
 
+def estimate_symmetric_correlation_network(
+    returns: pd.DataFrame,
+    *,
+    n_neighbors: int = 5,
+    min_observations: int = 24,
+    min_correlation: float = 0.05,
+    fdr_q: float = 0.10,
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Estimate a symmetric contemporaneous-correlation neighbour graph.
+
+    This is the deliberately simpler benchmark for the directed lead-lag
+    network. Pairwise correlations are tested once per undirected pair, with
+    Benjamini-Hochberg correction across the full upper-triangle family.
+    Significant positive edges above the correlation floor are retained when
+    either endpoint selects the other among its top-k neighbours. The support
+    is therefore symmetric; columns are then normalised to produce incoming
+    peer weights for the same scoring convention as the directed graph.
+
+    The graph uses only the supplied trailing history and is not a causal
+    network. A comparison against this baseline asks whether directional
+    timing adds information beyond ordinary contemporaneous co-movement.
+    """
+    _validate_panel(returns, "returns")
+    if n_neighbors < 1 or min_observations < 3:
+        raise ValueError("n_neighbors must be positive and min_observations at least three")
+    if not 0.0 <= min_correlation < 1.0:
+        raise ValueError("min_correlation must lie in [0, 1)")
+    if not 0.0 < fdr_q <= 1.0:
+        raise ValueError("fdr_q must lie in (0, 1]")
+
+    assets = returns.columns
+    demeaned = returns.sub(returns.mean(axis=1), axis=0).to_numpy(dtype=float)
+    correlations, counts = _pairwise_correlations(
+        demeaned, demeaned, min_observations
+    )
+    upper = np.triu_indices(len(assets), k=1)
+    pair_corr = correlations[upper]
+    pair_count = counts[upper]
+    degrees_of_freedom = np.maximum(pair_count - 2.0, 1.0)
+    safe_corr = np.clip(np.abs(pair_corr), 0.0, 1.0 - 1e-12)
+    t_statistics = safe_corr * np.sqrt(
+        degrees_of_freedom / np.maximum(1.0 - np.square(safe_corr), 1e-12)
+    )
+    p_values = 2.0 * student_t.sf(t_statistics, degrees_of_freedom)
+    p_values[(pair_count < min_observations) | ~np.isfinite(pair_corr)] = np.nan
+    significant = _benjamini_hochberg_mask(p_values, fdr_q)
+    candidates = significant & (pair_corr > min_correlation)
+
+    candidate_adjacency = np.zeros((len(assets), len(assets)), dtype=bool)
+    candidate_adjacency[upper] = candidates
+    candidate_adjacency |= candidate_adjacency.T
+
+    selected_edges: set[tuple[int, int]] = set()
+    for node in range(len(assets)):
+        neighbours = np.flatnonzero(candidate_adjacency[node])
+        if not len(neighbours):
+            continue
+        order = neighbours[np.argsort(-correlations[node, neighbours])]
+        for neighbour in order[:n_neighbors]:
+            selected_edges.add((min(node, int(neighbour)), max(node, int(neighbour))))
+
+    raw_weights = np.zeros((len(assets), len(assets)), dtype=float)
+    for source, target in selected_edges:
+        raw_weights[source, target] = correlations[source, target]
+        raw_weights[target, source] = correlations[source, target]
+
+    strength = raw_weights.sum(axis=0)
+    weights = raw_weights.copy()
+    column_sums = weights.sum(axis=0)
+    valid_columns = column_sums > 0.0
+    weights[:, valid_columns] /= column_sums[valid_columns]
+    weight_frame = pd.DataFrame(weights, index=assets, columns=assets)
+    strength_series = pd.Series(
+        strength, index=assets, name="symmetric_network_in_strength"
+    )
+    return weight_frame, strength_series
+
+
 def degree_matched_random_weights(
     weights: pd.DataFrame, *, random_state: int = 7, swap_factor: int = 10
 ) -> pd.DataFrame:
@@ -322,6 +400,7 @@ def build_network_characteristics(
 
     assets = returns.columns
     peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    symmetric_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     placebo_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     in_strength = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     demeaned = returns.sub(returns.mean(axis=1), axis=0)
@@ -344,6 +423,17 @@ def build_network_characteristics(
         current_momentum = own_momentum.iloc[current]
         date = returns.index[current]
         peer_momentum.loc[date] = _peer_momentum_score(weights, current_momentum)
+
+        symmetric_weights, _ = estimate_symmetric_correlation_network(
+            target_history,
+            n_neighbors=n_neighbors,
+            min_observations=min_observations,
+            min_correlation=min_correlation,
+            fdr_q=fdr_q,
+        )
+        symmetric_peer_momentum.loc[date] = _peer_momentum_score(
+            symmetric_weights, current_momentum
+        )
 
         placebo_scores = []
         for repeat in range(placebo_repeats):
@@ -370,6 +460,7 @@ def build_network_characteristics(
     )
     return {
         "peer_momentum": peer_momentum,
+        "peer_momentum_symmetric": symmetric_peer_momentum,
         "network_in_strength": in_strength,
         "peer_momentum_placebo": placebo_peer_momentum,
         "peer_momentum_excess": excess_peer_momentum,
