@@ -221,7 +221,6 @@ def evaluate_momentum_risk_overlays(
             **metrics,
             "Mean one-way turnover": float(turnover[label].mean()),
             "Mean gross exposure": float(exposure.where(active).mean()),
-            "Mean exposure scaler": float(exposure.where(active).mean()),
         })
         if label == "Static momentum":
             baseline_net = net
