@@ -11,7 +11,8 @@ from qr_project.research import hac_mean_test
 
 EVENT_PANEL_COLUMNS = [
     "asset", "formation_date", "event_type", "event_count",
-    "first_available_date", "last_available_date", "fiscal_periods",
+    "first_available_date", "last_available_date",
+    "first_accepted_at", "last_accepted_at", "fiscal_periods",
     "mean_roa_revision", "mean_book_equity_revision",
     "abnormal_return_1m", "abnormal_return_3m", "abnormal_return_6m",
     "asset_return_1m", "peer_return_1m",
@@ -45,7 +46,7 @@ def _event_rows(filings: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "asset", "fiscal_period_end", "available_date", "event_type",
         "roa_revision", "book_equity_revision", "form", "accession",
-        "is_amendment_form",
+        "accepted_at", "is_amendment_form",
     ]
     first = first.reindex(columns=columns)
     changed = changed.reindex(columns=columns)
@@ -182,6 +183,7 @@ def filing_availability_event_study(
     aggregation = {
         "first_available_date": "min",
         "last_available_date": "max",
+        "accepted_at": "min",
         "fiscal_periods": "sum",
         "roa_revision": "mean",
         "book_equity_revision": "mean",
@@ -194,6 +196,7 @@ def filing_availability_event_study(
         raw_panel.groupby(["asset", "formation_date", "event_type"], as_index=False)
         .agg(aggregation)
         .rename(columns={
+            "accepted_at": "first_accepted_at",
             "roa_revision": "mean_roa_revision",
             "book_equity_revision": "mean_book_equity_revision",
         })
