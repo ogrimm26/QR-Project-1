@@ -17,7 +17,11 @@ from scipy.stats import norm
 
 from qr_project.research import information_coefficients
 from qr_project.fundamentals import build_pit_fundamental_characteristics
-from qr_project.fundamental_revisions import build_pit_revision_characteristics
+from qr_project.fundamental_revisions import (
+    REVISION_FIELDS,
+    build_pit_revision_characteristics,
+    standardize_revision_characteristics,
+)
 
 
 SIGNAL_SPECS = [
@@ -225,11 +229,20 @@ def build_hypothesis_features(
     filing_panels = _filing_information_panels(
         prices.index, prices.columns, filings
     )
-    filing_standardized = {}
+    revision_names = set(REVISION_FIELDS) | {"filing_revision_surprise"}
+    revision_panels = {
+        name: frame for name, frame in filing_panels.items()
+        if name in revision_names
+    }
+    filing_standardized = standardize_revision_characteristics(revision_panels)
     for name, frame in filing_panels.items():
+        if name in revision_names:
+            continue
         mean = frame.mean(axis=1)
         std = frame.std(axis=1, ddof=0).replace(0.0, np.nan)
-        filing_standardized[name] = frame.sub(mean, axis=0).div(std, axis=0).clip(-3, 3)
+        filing_standardized[name] = frame.sub(mean, axis=0).div(
+            std, axis=0
+        ).clip(-3, 3)
     signals.update(filing_standardized)
 
     signals["price_fundamental_confirmation"] = pd.DataFrame(
