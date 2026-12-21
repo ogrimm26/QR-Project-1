@@ -64,20 +64,40 @@ def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
                     for value in (roa_change, book_change)
                 )
                 if changed:
+                    current_form = getattr(row, "form", None)
                     events.append({
                         "asset": asset,
                         "fiscal_period_end": period_end,
                         "available_date": row.available_date,
+                        "previous_available_date": previous.available_date,
+                        "roa_before": previous_roa,
+                        "roa_after": current_roa,
+                        "book_equity_before": previous.book_equity,
+                        "book_equity_after": current_book,
                         "roa_revision": roa_change,
                         "book_equity_revision": book_change,
-                        "form": getattr(row, "form", None),
+                        "previous_form": getattr(previous, "form", None),
+                        "form": current_form,
+                        "previous_accession": getattr(previous, "accession", None),
                         "accession": getattr(row, "accession", None),
+                        "is_amendment_form": (
+                            str(current_form).upper().endswith("/A")
+                            if pd.notna(current_form) else False
+                        ),
                     })
             previous = row
     return pd.DataFrame(events, columns=[
-        "asset", "fiscal_period_end", "available_date",
-        "roa_revision", "book_equity_revision", "form", "accession",
+        "asset", "fiscal_period_end", "previous_available_date",
+        "available_date", "roa_before", "roa_after",
+        "book_equity_before", "book_equity_after", "roa_revision",
+        "book_equity_revision", "previous_form", "form",
+        "previous_accession", "accession", "is_amendment_form",
     ])
+
+
+def revision_event_ledger(filings: pd.DataFrame) -> pd.DataFrame:
+    """Return an auditable ledger of observed changes between adjacent vintages."""
+    return _revision_events(validate_filings(filings))
 
 
 def _has_measurable_followup(known_filings: pd.DataFrame) -> bool:
