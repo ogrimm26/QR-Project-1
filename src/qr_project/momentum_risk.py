@@ -108,11 +108,20 @@ def build_momentum_risk_scalers(
             + 0.25 * negative_skew * volatility_ratio.clip(lower=0.0)
         )
     ).clip(lower=0.25, upper=1.0)
+    binary_drawdown_vol = pd.Series(
+        np.where(
+            (volatility > target_volatility) | (drawdown < -0.10),
+            0.50,
+            1.0,
+        ),
+        index=states.index,
+    ).where(volatility.notna() & drawdown.notna())
 
     return pd.DataFrame({
         "inverse_volatility": inverse_vol,
         "drawdown_volatility": drawdown_vol,
         "negative_skew_volatility": skew_vol,
+        "binary_drawdown_volatility": binary_drawdown_vol,
     }, index=states.index)
 
 
