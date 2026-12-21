@@ -998,8 +998,9 @@ with tab_multi:
         "conservative public-availability date. The study measures subsequent "
         "1-, 3- and 6-month returns relative to an equal-weight peer benchmark "
         "that excludes the event security. This is descriptive event timing, "
-        "not a causal announcement effect; first filings are not consensus "
-        "earnings surprises. Overlapping event windows are dependence-adjusted "
+        "not a causal announcement effect; first observed vintages are not "
+        "consensus earnings surprises and may not be the issuer's first-ever "
+        "filing when provider history is incomplete. Overlapping windows are "
         "and the event-type × horizon p-value family receives BH correction."
     )
     if filing_event_summary.empty:
