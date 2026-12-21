@@ -13,7 +13,8 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
         name: pd.DataFrame(rng.normal(size=(30, 12)), index=dates, columns=assets)
         for name in (
             "momentum_12_1", "reversal_1m", "peer_momentum",
-            "peer_momentum_symmetric", "peer_momentum_neutralized",
+            "network_in_strength", "peer_momentum_symmetric",
+            "peer_momentum_neutralized",
             "peer_momentum_placebo",
         )
     }
@@ -29,9 +30,9 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
     )
 
     assert set(predictions) == {
-        "Baseline", "Directed lead-lag peer momentum",
+        "Baseline", "Directed lead-lag peer momentum", "Network in-strength",
         "Symmetric correlation peer momentum", "Neutralised peer momentum",
-        "Degree-matched placebo",
+        "Degree-matched placebo", "Directed peer momentum + in-strength",
     }
     common_counts = [int(frame.notna().sum().sum()) for frame in predictions.values()]
     assert len(set(common_counts)) == 1
@@ -41,10 +42,18 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
         & frames["peer_momentum_neutralized"].notna()
         & frames["peer_momentum"].notna()
         & frames["peer_momentum_symmetric"].notna()
+        & frames["network_in_strength"].notna()
         & frames["momentum_12_1"].notna()
         & frames["reversal_1m"].notna()
     ).sum().sum()
     assert predictions["Baseline"].iloc[:6].isna().all().all()
+    assert summary.loc["Baseline", "Incremental mean rank IC"] == 0.0
+    assert summary.loc["Baseline", "Incremental OOS R²"] == 0.0
+    assert {
+        "Incremental mean rank IC", "Incremental IC HAC t-stat",
+        "Incremental IC HAC p-value", "Incremental IC q-value",
+        "Incremental OOS R²",
+    }.issubset(summary.columns)
     # Every forecast month has a same-date forward label and must enter the
     # portfolio on that same formation date (not one month later).
     assert (summary["Portfolio months"] == summary["Forecast months"]).all()
