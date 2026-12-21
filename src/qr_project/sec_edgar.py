@@ -146,13 +146,9 @@ def company_facts_to_filings(
             values[field] = _period_value(facts_root, tags, field, accession, end, filed)
         current_debt = values.pop("total_debt")
         noncurrent_debt = values.pop("long_term_debt_noncurrent")
-        if current_debt is None and noncurrent_debt is None:
-            continue
-        values["total_debt"] = (current_debt or 0.0) + (noncurrent_debt or 0.0)
-        if any(values.get(field) is None for field in (
-            "book_equity", "total_assets", "revenue", "gross_profit",
-            "operating_income", "shares_outstanding",
-        )):
+        values["_debt_current"] = current_debt
+        values["_debt_noncurrent"] = noncurrent_debt
+        if all(value is None for value in values.values()):
             continue
         rows.append({
             "asset": ticker.upper(),
@@ -170,12 +166,39 @@ def company_facts_to_filings(
 
     if not rows:
         raise ValueError(
-            f"No complete supported XBRL filing observations found for {ticker}. "
-            "The issuer may use non-standard tags or omit required concepts."
+            f"No supported XBRL filing observations found for {ticker}. "
+            "The issuer may use non-standard tags or omit mapped concepts."
         )
     frame = pd.DataFrame(rows).sort_values(
         ["asset", "fiscal_period_end", "available_date", "accession"]
     ).drop_duplicates(["asset", "fiscal_period_end", "available_date"], keep="last")
+    carried_fields = [
+        "book_equity", "total_assets", "revenue", "gross_profit",
+        "operating_income", "shares_outstanding",
+        "_debt_current", "_debt_noncurrent",
+    ]
+    for field in carried_fields:
+        frame[field] = pd.to_numeric(frame[field], errors="coerce")
+    # Amendments often contain only the concepts they change. Carry each
+    # concept forward within its own fiscal-period vintage history, never
+    # backward from a later filing. This preserves partial amendments without
+    # pretending an omitted concept was restated.
+    frame[carried_fields] = frame.groupby(
+        ["asset", "fiscal_period_end"], sort=False
+    )[carried_fields].ffill()
+    frame["total_debt"] = frame[
+        ["_debt_current", "_debt_noncurrent"]
+    ].sum(axis=1, min_count=1)
+    frame = frame.dropna(subset=["total_assets", "shares_outstanding"])
+    frame = frame.loc[
+        (frame["total_assets"] > 0) & (frame["shares_outstanding"] > 0)
+    ].copy()
+    frame = frame.drop(columns=["_debt_current", "_debt_noncurrent"])
+    if frame.empty:
+        raise ValueError(
+            f"No usable supported XBRL filing observations found for {ticker}. "
+            "The issuer may omit required denominator concepts."
+        )
     frame["revision"] = frame.groupby(["asset", "fiscal_period_end"]).cumcount()
     return frame.reset_index(drop=True)
 
