@@ -92,7 +92,20 @@ def test_company_facts_carries_forward_unchanged_concepts_in_partial_amendment()
         },
     }
 
-    filings = company_facts_to_filings(payload, "XYZ")
+    submissions = {
+        "filings": {
+            "recent": {
+                "accessionNumber": ["0001", "0002"],
+                "acceptanceDateTime": [
+                    "2023-05-01T15:30:00.000Z",
+                    "2023-06-15T17:15:00.000Z",
+                ],
+            }
+        }
+    }
+    filings = company_facts_to_filings(
+        payload, "XYZ", submissions=submissions
+    )
     events = revision_event_ledger(filings)
 
     assert filings["revision"].tolist() == [0, 1]
@@ -101,7 +114,14 @@ def test_company_facts_carries_forward_unchanged_concepts_in_partial_amendment()
     assert filings.loc[1, "total_assets"] == pytest.approx(100.0)
     assert filings.loc[1, "revenue"] == pytest.approx(30.0)
     assert filings.loc[1, "operating_income"] == pytest.approx(7.0)
+    assert filings.loc[1, "accepted_at"] == pd.Timestamp(
+        "2023-06-15T17:15:00Z"
+    )
+    assert filings.loc[1, "available_date"] == pd.Timestamp("2023-06-16")
     assert len(events) == 1
+    assert events.loc[0, "accepted_at"] == pd.Timestamp(
+        "2023-06-15T17:15:00Z"
+    )
     assert events.loc[0, "roa_revision"] == pytest.approx(0.02)
     assert events.loc[0, "is_amendment_form"]
 
