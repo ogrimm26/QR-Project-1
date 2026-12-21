@@ -156,7 +156,7 @@ Relevant work:
 
 The risk states are estimated from an equal-weighted return proxy for the point-in-time eligible universe. Smooth scalers are clipped to [0.25, 1.0] and never increase leverage. The binary comparator halves exposure when trailing annualised volatility exceeds 10% or trailing drawdown is below -10%; thresholds are predeclared and not tuned on the sample.
 
-**Recent motivation:** Bianchi, De Polis, and Petrella (2026), [“Time-Varying Skewness and Momentum Crashes”](https://doi.org/10.1016/j.finmar.2025.101234), *Research in International Business and Finance*, studies conditional volatility and skewness as predictors of momentum crashes. QR1 uses this as motivation for a lagged market-skewness state, not as a direct replication or performance benchmark.
+**Recent motivation:** Bianchi, De Polis, and Petrella (2026), [“Time-Varying Skewness and Momentum Crashes”](https://doi.org/10.1093/rapstu/raag010), *The Review of Asset Pricing Studies*, studies conditional volatility and skewness as predictors of momentum crashes. QR1 uses this as motivation for a lagged market-skewness state, not as a direct replication or performance benchmark.
 
 ## Research track 4 — Factor redundancy, crowding, and effective breadth
 
