@@ -377,10 +377,14 @@ def build_network_structure_diagnostics(
     _validate_panel(returns, "returns")
     if window < min_observations or min_observations < 3:
         raise ValueError("window must be at least min_observations, which must be >= 3")
+    if n_neighbors < 1 or not 0.0 <= min_correlation < 1.0:
+        raise ValueError("invalid neighbour count or correlation threshold")
+    if not 0.0 < fdr_q <= 1.0:
+        raise ValueError("fdr_q must lie in (0, 1]")
     assets = returns.columns
     demeaned = returns.sub(returns.mean(axis=1), axis=0)
     summary_rows = []
-    asset_rows = []
+    asset_rows: list[tuple[pd.Timestamp, pd.DataFrame]] = []
     previous_edges: set[tuple[int, int]] | None = None
     previous_incoming: dict[int, set[int]] | None = None
 
@@ -431,13 +435,16 @@ def build_network_structure_diagnostics(
             if union:
                 edge_jaccard = len(previous_edges & current_edges) / len(union)
         edge_count = len(current_edges)
-        asset_rows.append(pd.DataFrame({
-            "in_degree": in_degree,
-            "out_degree": out_degree,
-            "in_strength": strength.reindex(assets).to_numpy(dtype=float),
-            "effective_neighbours": effective,
-            "incoming_edge_jaccard": incoming_jaccard,
-        }, index=assets))
+        asset_rows.append((
+            returns.index[current],
+            pd.DataFrame({
+                "in_degree": in_degree,
+                "out_degree": out_degree,
+                "in_strength": strength.reindex(assets).to_numpy(dtype=float),
+                "effective_neighbours": effective,
+                "incoming_edge_jaccard": incoming_jaccard,
+            }, index=assets),
+        ))
         summary_rows.append({
             "date": returns.index[current],
             "edge_count": edge_count,
@@ -467,12 +474,9 @@ def build_network_structure_diagnostics(
         if summary_rows else pd.DataFrame(columns=summary_columns, index=pd.DatetimeIndex([], name="date"))
     )
     if asset_rows:
-        dates = [row.index.name for row in asset_rows]
-        # The loop order is chronological; attach the matching formation dates.
-        valid_dates = returns.index[min_observations + 1 :]
         asset_panel = pd.concat(
-            asset_rows,
-            keys=valid_dates[: len(asset_rows)],
+            [frame for _, frame in asset_rows],
+            keys=[date for date, _ in asset_rows],
             names=["date", "asset"],
         )
     else:
