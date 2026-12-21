@@ -71,9 +71,9 @@ def test_same_day_revisions_do_not_create_order_dependent_acceleration():
     prices = _prices()
     filings = pd.DataFrame([
         _filing("2020-02-15", period_end="2019-12-31", roa_income=10.0),
-        _filing("2020-03-15", period_end="2020-03-31", roa_income=20.0),
+        _filing("2020-03-15", period_end="2019-09-30", roa_income=20.0),
         _filing("2020-04-15", period_end="2019-12-31", roa_income=15.0, revision=1),
-        _filing("2020-04-15", period_end="2020-03-31", roa_income=25.0, revision=1),
+        _filing("2020-04-15", period_end="2019-09-30", roa_income=25.0, revision=1),
     ])
 
     features = build_pit_revision_characteristics(prices, filings)
@@ -195,7 +195,7 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
     filings = pd.DataFrame([
         _filing("2020-02-15"),
         _filing("2020-04-15", roa_income=12.0, revision=1),
-        _filing("2020-03-15", period_end="2020-03-31"),
+        _filing("2020-03-15", period_end="2019-09-30"),
     ])
     filings["form"] = ["10-Q", "10-Q/A", "10-Q"]
     filings["accession"] = ["initial", "amended", "new-period"]
