@@ -78,6 +78,36 @@ def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
     ])
 
 
+def _has_measurable_followup(known_filings: pd.DataFrame) -> bool:
+    """Whether any subsequent vintage can be compared on a tracked concept."""
+    for _, group in known_filings.groupby("fiscal_period_end", sort=False):
+        vintages = group.sort_values("available_date")
+        previous = None
+        for row in vintages.itertuples(index=False):
+            if previous is not None:
+                current_roa = (
+                    float(row.operating_income) / float(row.total_assets)
+                    if pd.notna(row.operating_income) and float(row.total_assets) > 0
+                    else np.nan
+                )
+                previous_roa = (
+                    float(previous.operating_income) / float(previous.total_assets)
+                    if pd.notna(previous.operating_income) and float(previous.total_assets) > 0
+                    else np.nan
+                )
+                roa_comparable = np.isfinite(current_roa) and np.isfinite(previous_roa)
+                book_comparable = (
+                    pd.notna(row.book_equity)
+                    and pd.notna(previous.book_equity)
+                    and float(row.book_equity) > 0
+                    and float(previous.book_equity) > 0
+                )
+                if roa_comparable or book_comparable:
+                    return True
+            previous = row
+    return False
+
+
 def build_pit_revision_characteristics(
     prices: pd.DataFrame,
     filings: pd.DataFrame,
@@ -140,9 +170,13 @@ def build_pit_revision_characteristics(
                 asset_events["available_date"] <= date
             ]
             if known_events.empty:
-                # Once at least one filing is known, zero means no observed
-                # revision activity yet. Before the first filing, the feature
-                # remains missing because the issuer's vintage history is unknown.
+                # Zero means an observed filing history with no measurable
+                # change. If a follow-up vintage exists but tracked concepts
+                # cannot be compared, preserve missingness instead.
+                has_followup = known_filings.groupby("fiscal_period_end").size().gt(1).any()
+                if has_followup and not _has_measurable_followup(known_filings):
+                    output["revision_count_lookback"].loc[date, asset] = np.nan
+                    continue
                 output["roa_revision_momentum"].loc[date, asset] = 0.0
                 output["roa_revision_acceleration"].loc[date, asset] = 0.0
                 output["book_equity_revision_momentum"].loc[date, asset] = 0.0
