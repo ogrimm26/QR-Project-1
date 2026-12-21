@@ -1658,8 +1658,10 @@ with tab_risk:
 
     st.subheader("Momentum exposure overlays")
     st.caption(
-        "Static momentum is compared with inverse-volatility, drawdown/volatility, "
-        "and negative-skew/volatility de-risking. Scalers are capped at 1.0, so "
+        "Static momentum is compared with market-proxy inverse-volatility, "
+        "drawdown/volatility, and negative-skew/volatility de-risking. The "
+        "inverse-volatility scaler targets the equal-weighted market proxy, not "
+        "the strategy's realised volatility. Scalers are capped at 1.0, so "
         "these overlays reduce exposure but never lever up. Paired net-return "
         "differences use HAC inference; q-values adjust the four overlay tests."
     )
