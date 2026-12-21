@@ -7,7 +7,7 @@ import pandas as pd
 
 from .backtest import backtest_forward_aligned_long_short, long_short_weights
 from .metrics import performance_summary
-from .multifactor import cross_sectional_oos_r2, walk_forward_model_comparison
+from .multifactor import cross_sectional_oos_r2, ridge_walk_forward_predictions
 from .research import hac_mean_test, information_coefficients
 
 
@@ -24,6 +24,30 @@ NETWORK_FEATURES = {
     "Neutralised peer momentum": "peer_momentum_neutralized",
     "Degree-matched placebo": "peer_momentum_placebo",
 }
+def _bh_qvalues(p_values: list[float]) -> np.ndarray:
+    """BH q-values with non-estimable predeclared tests retained as p=1."""
+    values = np.asarray(p_values, dtype=float)
+    finite = np.isfinite(values)
+    if np.any((values[finite] < 0.0) | (values[finite] > 1.0)):
+        raise ValueError("p-values must lie in [0, 1]")
+    if not values.size:
+        return np.array([], dtype=float)
+
+    adjusted_input = np.where(finite, values, 1.0)
+    order = np.argsort(adjusted_input)
+    count = len(adjusted_input)
+    ordered_q = np.empty(count, dtype=float)
+    running = 1.0
+    for rank in range(count, 0, -1):
+        index = order[rank - 1]
+        running = min(running, adjusted_input[index] * count / rank)
+        ordered_q[index] = min(running, 1.0)
+
+    result = np.full(count, np.nan, dtype=float)
+    result[finite] = ordered_q[finite]
+    return result
+
+
 COMBINED_NETWORK_FEATURES = [
     "peer_momentum",
     "network_in_strength",
@@ -88,11 +112,14 @@ def walk_forward_network_ablation(
 
     for label, feature_names in variants.items():
         features = {name: standardized[name].where(common) for name in feature_names}
-        model_predictions, _ = walk_forward_model_comparison(
-            features, target, train_window=train_window,
-            min_train_months=min_train_months, ridge_alpha=ridge_alpha,
+        score, _ = ridge_walk_forward_predictions(
+            features,
+            target,
+            train_window=train_window,
+            min_train_months=min_train_months,
+            alpha=ridge_alpha,
         )
-        score = model_predictions["Ridge"].where(common)
+        score = score.where(common)
         predictions[label] = score
         ic = information_coefficients(score, target)["Rank IC"]
         monthly_ics[label] = ic
@@ -147,21 +174,9 @@ def walk_forward_network_ablation(
         incremental_labels.append(label)
         incremental_p_values.append(row["Incremental IC HAC p-value"])
 
-    finite = [
-        (index, value) for index, value in enumerate(incremental_p_values)
-        if np.isfinite(value)
-    ]
-    if finite:
-        ordered = sorted(finite, key=lambda item: item[1])
-        running = 1.0
-        adjusted = {}
-        count = len(ordered)
-        for rank in range(count, 0, -1):
-            original_index, p_value = ordered[rank - 1]
-            running = min(running, p_value * count / rank)
-            adjusted[original_index] = min(running, 1.0)
-        for index, label in enumerate(incremental_labels):
-            rows[label]["Incremental IC q-value"] = adjusted.get(index, np.nan)
+    q_values = _bh_qvalues(incremental_p_values)
+    for index, label in enumerate(incremental_labels):
+        rows[label]["Incremental IC q-value"] = q_values[index]
 
     summary = pd.DataFrame(list(rows.values())).set_index("Variant")
     return predictions, summary
