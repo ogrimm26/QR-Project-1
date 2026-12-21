@@ -276,7 +276,7 @@ def evaluate_momentum_risk_overlays(
         regime_rows.append({
             "Regime": regime,
             **_net_metrics(sample),
-            "Mean prior dispersion": float(dispersion.where(mask).mean()),
+            "Mean prior dispersion": float(dispersion.shift(1).where(mask).mean()),
         })
     regimes = pd.DataFrame(regime_rows).set_index("Regime")
 
