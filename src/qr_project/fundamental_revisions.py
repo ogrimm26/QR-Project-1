@@ -1,0 +1,169 @@
+"""Point-in-time signals from successive accounting filing vintages.
+
+Later filings for an existing fiscal period are revision events. First
+publications establish a baseline and are not counted as revisions. All event
+features are timestamped by public availability, never by fiscal period end.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from qr_project.fundamentals import validate_filings
+
+
+REVISION_FIELDS = (
+    "roa_revision_momentum",
+    "roa_revision_acceleration",
+    "book_equity_revision_momentum",
+    "revision_count_lookback",
+    "days_since_last_revision",
+    "filing_age_days",
+)
+
+
+def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
+    """Return one event per non-initial vintage, with changes vs prior vintage."""
+    clean = validate_filings(filings)
+    events: list[dict] = []
+    for (asset, period_end), group in clean.groupby(
+        ["asset", "fiscal_period_end"], sort=False
+    ):
+        previous = None
+        for row in group.sort_values("available_date").itertuples(index=False):
+            if previous is not None:
+                current_assets = float(row.total_assets)
+                previous_assets = float(previous.total_assets)
+                current_roa = (
+                    float(row.operating_income) / current_assets
+                    if pd.notna(row.operating_income) and current_assets > 0
+                    else np.nan
+                )
+                previous_roa = (
+                    float(previous.operating_income) / previous_assets
+                    if pd.notna(previous.operating_income) and previous_assets > 0
+                    else np.nan
+                )
+                roa_change = (
+                    current_roa - previous_roa
+                    if np.isfinite(current_roa) and np.isfinite(previous_roa)
+                    else np.nan
+                )
+                current_book = row.book_equity
+                previous_book = previous.book_equity
+                book_change = np.nan
+                if (
+                    pd.notna(current_book)
+                    and pd.notna(previous_book)
+                    and float(previous_book) > 0
+                    and float(current_book) > 0
+                ):
+                    book_change = float(current_book) / float(previous_book) - 1.0
+                events.append({
+                    "asset": asset,
+                    "fiscal_period_end": period_end,
+                    "available_date": row.available_date,
+                    "roa_revision": roa_change,
+                    "book_equity_revision": book_change,
+                })
+            previous = row
+    return pd.DataFrame(events, columns=[
+        "asset", "fiscal_period_end", "available_date",
+        "roa_revision", "book_equity_revision",
+    ])
+
+
+def build_pit_revision_characteristics(
+    prices: pd.DataFrame,
+    filings: pd.DataFrame,
+    *,
+    lookback_days: int = 365,
+    momentum_events: int = 4,
+) -> dict[str, pd.DataFrame]:
+    """Build filing-revision and freshness panels at each formation date.
+
+    ROA revision momentum sums the latest momentum_events vintage-to-vintage
+    ROA changes. Acceleration is the latest change minus the preceding change.
+    Book-equity revision momentum sums log changes, so percentage revisions
+    compound. Initial filings are excluded from revision counts and momentum,
+    but they reset filing age. Missing concepts remain missing, not zero.
+    """
+    if (
+        prices.empty
+        or not prices.index.is_monotonic_increasing
+        or prices.index.has_duplicates
+    ):
+        raise ValueError("prices must have a non-empty, unique increasing date index")
+    if lookback_days < 1:
+        raise ValueError("lookback_days must be positive")
+    if momentum_events < 1:
+        raise ValueError("momentum_events must be positive")
+
+    clean = validate_filings(filings)
+    events = _revision_events(clean)
+    output = {
+        name: pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
+        for name in REVISION_FIELDS
+    }
+    filings_by_asset = {
+        asset: group.sort_values("available_date")
+        for asset, group in clean.groupby("asset")
+    }
+    events_by_asset = {
+        asset: group.sort_values("available_date")
+        for asset, group in events.groupby("asset")
+    }
+
+    for date in prices.index:
+        for asset in prices.columns:
+            asset_filings = filings_by_asset.get(asset)
+            if asset_filings is not None:
+                known_filings = asset_filings.loc[
+                    asset_filings["available_date"] <= date
+                ]
+                if not known_filings.empty:
+                    latest_filing_date = known_filings["available_date"].max()
+                    output["filing_age_days"].loc[date, asset] = (
+                        date - latest_filing_date
+                    ).days
+
+            asset_events = events_by_asset.get(asset)
+            if asset_events is None:
+                continue
+            known_events = asset_events.loc[
+                asset_events["available_date"] <= date
+            ]
+            if known_events.empty:
+                continue
+
+            latest_revision_date = known_events["available_date"].max()
+            output["days_since_last_revision"].loc[date, asset] = (
+                date - latest_revision_date
+            ).days
+            recent_events = known_events.loc[
+                known_events["available_date"]
+                >= date - pd.Timedelta(days=lookback_days)
+            ]
+            output["revision_count_lookback"].loc[date, asset] = len(recent_events)
+
+            roa_changes = known_events["roa_revision"].dropna().tail(
+                momentum_events
+            )
+            if not roa_changes.empty:
+                output["roa_revision_momentum"].loc[date, asset] = float(
+                    roa_changes.sum()
+                )
+            if len(roa_changes) >= 2:
+                output["roa_revision_acceleration"].loc[date, asset] = float(
+                    roa_changes.iloc[-1] - roa_changes.iloc[-2]
+                )
+
+            book_changes = known_events["book_equity_revision"].dropna().tail(
+                momentum_events
+            )
+            if not book_changes.empty and (book_changes > -1.0).all():
+                output["book_equity_revision_momentum"].loc[date, asset] = float(
+                    np.log1p(book_changes).sum()
+                )
+
+    return output
