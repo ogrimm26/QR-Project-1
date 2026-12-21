@@ -24,8 +24,13 @@ def _validate_panels(
     if not baseline or not revisions:
         raise ValueError("baseline and revision feature sets must both be non-empty")
     first = next(iter(baseline.values()))
-    if not first.index.is_monotonic_increasing or first.index.has_duplicates:
-        raise ValueError("feature dates must be unique and increasing")
+    if (
+        not isinstance(first.index, pd.DatetimeIndex)
+        or not first.index.is_monotonic_increasing
+        or first.index.has_duplicates
+        or first.index.to_period("M").has_duplicates
+    ):
+        raise ValueError("feature dates must be unique increasing monthly dates")
     if not first.index.equals(forward_returns.index) or not first.columns.equals(
         forward_returns.columns
     ):
