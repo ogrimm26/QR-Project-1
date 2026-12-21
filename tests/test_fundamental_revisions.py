@@ -5,6 +5,7 @@ import pytest
 from qr_project.fundamental_revisions import (
     build_pit_revision_characteristics,
     revision_coverage_summary,
+    standardize_revision_characteristics,
 )
 
 
@@ -177,3 +178,22 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
     assert by_asset.loc[0, "filing_records"] == 3
     assert by_form.loc["10-Q/A", "filing_records"] == 1
     assert summary["observed_change_rate_per_followup_vintage"] == 1.0
+
+
+
+def test_revision_standardization_keeps_flat_observed_cross_sections_as_zero():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    panel = pd.DataFrame(
+        [[0.0, 0.0, 0.0], [1.0, np.nan, -1.0]],
+        index=dates,
+        columns=["A", "B", "C"],
+    )
+
+    standardized = standardize_revision_characteristics({"revision": panel})[
+        "revision"
+    ]
+
+    assert standardized.iloc[0].tolist() == [0.0, 0.0, 0.0]
+    assert pd.isna(standardized.iloc[1, 1])
+    assert standardized.iloc[1, 0] == pytest.approx(1.0)
+    assert standardized.iloc[1, 2] == pytest.approx(-1.0)
