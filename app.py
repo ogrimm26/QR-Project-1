@@ -728,13 +728,14 @@ with tab_multi:
     st.subheader("Information-diffusion network")
     st.caption(
         "A directed graph links source stocks whose past returns historically "
-        "lead another stock's returns. Peer momentum aggregates neighbours' "
-        "own 12–1 momentum using only edges estimated from earlier observations. "
-        "This is a predictive network, not a causal graph."
+        "lead another stock's returns. Its peer-momentum score is compared with "
+        "a symmetric contemporaneous-correlation neighbour baseline. Both use "
+        "only trailing observations; neither graph is a causal network."
     )
     network_feature_names = [
-        "peer_momentum", "network_in_strength", "peer_momentum_placebo",
-        "peer_momentum_excess", "peer_momentum_neutralized",
+        "peer_momentum", "peer_momentum_symmetric", "network_in_strength",
+        "peer_momentum_placebo", "peer_momentum_excess",
+        "peer_momentum_neutralized",
     ]
     network_ic = pd.DataFrame({
         name: information_coefficients(standardized[name], realised)["Rank IC"]
