@@ -22,7 +22,7 @@ def _fixture():
             "shares_outstanding": 10.0, "form": "10-Q", "accession": "initial",
         },
         {
-            "asset": "A", "fiscal_period_end": pd.Timestamp("2020-03-31"),
+            "asset": "A", "fiscal_period_end": pd.Timestamp("2019-09-30"),
             "available_date": pd.Timestamp("2020-02-20"), "revision": 0,
             "book_equity": 55.0, "total_assets": 110.0, "revenue": 32.0,
             "gross_profit": 13.0, "operating_income": 11.0, "total_debt": 21.0,
