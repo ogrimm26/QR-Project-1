@@ -104,3 +104,44 @@ def test_company_facts_carries_forward_unchanged_concepts_in_partial_amendment()
     assert len(events) == 1
     assert events.loc[0, "roa_revision"] == pytest.approx(0.02)
     assert events.loc[0, "is_amendment_form"]
+
+
+
+def test_company_facts_partial_vintage_never_backfills_from_future_accession():
+    initial = {
+        "Assets": {"units": {"USD": [_obs(100, accession="0001")]}},
+        "RevenueFromContractWithCustomerExcludingAssessedTax": {
+            "units": {"USD": [_obs(30, accession="0001", start="2023-01-01")]}
+        },
+        "GrossProfit": {"units": {"USD": [
+            _obs(12, accession="0001", start="2023-01-01")
+        ]}},
+        "OperatingIncomeLoss": {"units": {"USD": [
+            _obs(5, accession="0001", start="2023-01-01")
+        ]}},
+        "LongTermDebtCurrent": {"units": {"USD": [_obs(20, accession="0001")]}},
+    }
+    later_equity = {
+        "StockholdersEquity": {"units": {"USD": [{
+            **_obs(55, accession="0002"),
+            "filed": "2023-06-15", "form": "10-Q/A",
+        }]}},
+    }
+    dei = {
+        "EntityCommonStockSharesOutstanding": {"units": {"shares": [{
+            **_obs(10, accession="0001"), "end": "2023-04-28"
+        }]}},
+    }
+    payload = {
+        "facts": {
+            "dei": dei,
+            "us-gaap": {**initial, **later_equity},
+        }
+    }
+
+    filings = company_facts_to_filings(payload, "XYZ")
+
+    assert len(filings) == 2
+    assert pd.isna(filings.loc[0, "book_equity"])
+    assert filings.loc[1, "book_equity"] == pytest.approx(55.0)
+    assert filings.loc[0, "available_date"] < filings.loc[1, "available_date"]
