@@ -184,7 +184,7 @@ def test_network_structure_diagnostics_report_topology_and_edge_stability():
     )
     _, summary, asset_panel = build_network_characteristics(
         returns, momentum, window=24, n_neighbors=3, min_observations=12,
-        min_correlation=0.0, placebo_repeats=1, return_diagnostics=True,
+        min_correlation=0.0, placebo_repeats=3, return_diagnostics=True,
     )
 
     assert summary.index.equals(dates[13:])
@@ -193,15 +193,17 @@ def test_network_structure_diagnostics_report_topology_and_edge_stability():
     assert {
         "edge_count", "edge_density", "mean_in_degree", "mean_out_degree",
         "mean_in_strength", "mean_effective_neighbours", "edge_jaccard",
-        "edge_turnover",
+        "edge_turnover", "mean_placebo_dispersion",
     }.issubset(summary.columns)
     assert {
         "in_degree", "out_degree", "in_strength", "effective_neighbours",
-        "incoming_edge_jaccard",
+        "incoming_edge_jaccard", "placebo_peer_momentum_sd",
     }.issubset(asset_panel.columns)
     assert summary["edge_density"].between(0.0, 1.0).all()
     finite_effective = asset_panel["effective_neighbours"].dropna()
     assert (finite_effective >= 1.0).all()
+    finite_placebo_sd = asset_panel["placebo_peer_momentum_sd"].dropna()
+    assert (finite_placebo_sd >= 0.0).all()
     assert summary["edge_jaccard"].dropna().between(0.0, 1.0).all()
 
 
