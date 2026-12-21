@@ -12,12 +12,14 @@ from .research import hac_mean_test, information_coefficients
 
 
 ALL_NETWORK_FEATURES = {
-    "peer_momentum", "network_in_strength", "peer_momentum_placebo",
-    "peer_momentum_excess", "peer_momentum_neutralized",
+    "peer_momentum", "peer_momentum_symmetric", "network_in_strength",
+    "peer_momentum_placebo", "peer_momentum_excess",
+    "peer_momentum_neutralized",
 }
 
 NETWORK_FEATURES = {
-    "Raw peer momentum": "peer_momentum",
+    "Directed lead-lag peer momentum": "peer_momentum",
+    "Symmetric correlation peer momentum": "peer_momentum_symmetric",
     "Neutralised peer momentum": "peer_momentum_neutralized",
     "Degree-matched placebo": "peer_momentum_placebo",
 }
@@ -33,7 +35,7 @@ def walk_forward_network_ablation(
     quantile: float = 0.20,
     cost_bps: float = 10.0,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Compare baseline and three network variants on exactly the same sample.
+    """Compare baseline and four network variants on exactly the same sample.
 
     The common universe is the intersection of complete observations across
     every baseline feature, all three network features, and the target. This
