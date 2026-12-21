@@ -1058,6 +1058,18 @@ with tab_multi:
         file_name="filing_revision_incremental_study.csv",
         mime="text/csv",
     )
+    st.caption(
+        "Input snapshot fingerprints · prices "
+        + revision_manifest["input_snapshot"]["price_panel_sha256"][:12]
+        + " · filings "
+        + revision_manifest["input_snapshot"]["filing_panel_sha256"][:12]
+    )
+    st.download_button(
+        "Download reproducibility manifest",
+        data=manifest_to_json(revision_manifest),
+        file_name="qr1_filing_revision_experiment_manifest.json",
+        mime="application/json",
+    )
 
     st.download_button(
         "Download multi-factor research outputs",
