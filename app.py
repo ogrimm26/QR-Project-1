@@ -882,7 +882,7 @@ with tab_multi:
         use_container_width=True,
     )
     st.markdown("**Vintage coverage audit**")
-    v1, v2, v3, v4 = st.columns(4)
+    v1, v2, v3, v4, v5 = st.columns(5)
     v1.metric("Asset-periods with multiple vintages",
               f"{revision_coverage['share_multi_vintage_periods']:.1%}")
     v2.metric("Observed changed-vintage events",
@@ -890,17 +890,26 @@ with tab_multi:
     v3.metric("Follow-up vintages",
               f"{int(revision_coverage['followup_vintages']):,}")
     v4.metric(
-        "Observed changes / follow-ups",
-        f"{revision_coverage['observed_change_rate_per_followup_vintage']:.1%}"
+        "Comparable follow-ups",
+        f"{revision_coverage['share_measurable_followup_vintages']:.1%}"
         if np.isfinite(revision_coverage[
-            "observed_change_rate_per_followup_vintage"
+            "share_measurable_followup_vintages"
+        ]) else "N/A",
+    )
+    v5.metric(
+        "Changes / comparable follow-ups",
+        f"{revision_coverage['observed_change_rate_per_measurable_followup_vintage']:.1%}"
+        if np.isfinite(revision_coverage[
+            "observed_change_rate_per_measurable_followup_vintage"
         ]) else "N/A",
     )
     st.caption(
-        "The observed-change rate divides measurable changes in tracked ROA or "
-        "positive book equity by all supplied follow-up vintages. It is a lower "
-        "bound on observed activity, not a restatement rate: provider archives "
-        "may omit amendments, and numeric changes are not classified as errors."
+        "Comparability requires at least one tracked concept (ROA or positive "
+        "book equity) to be available in both adjacent vintages. The comparable "
+        "follow-up share exposes missing concept coverage; the change rate is "
+        "reported both per all follow-ups and per comparable follow-up. Neither "
+        "is a true restatement rate: provider archives may omit amendments, and "
+        "numeric changes are not classified as errors."
     )
     if not revision_coverage_by_form.empty:
         st.dataframe(revision_coverage_by_form, use_container_width=True)
