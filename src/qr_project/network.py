@@ -406,6 +406,7 @@ def build_network_characteristics(
     peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     symmetric_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     placebo_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    placebo_dispersion = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     in_strength = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     structure_rows = []
     structure_asset_rows = []
@@ -454,9 +455,11 @@ def build_network_characteristics(
                 _peer_momentum_score(placebo_weights, current_momentum)
             )
         if placebo_scores:
-            placebo_peer_momentum.loc[date] = pd.concat(
-                placebo_scores, axis=1
-            ).median(axis=1)
+            placebo_frame = pd.concat(placebo_scores, axis=1)
+            placebo_peer_momentum.loc[date] = placebo_frame.median(axis=1)
+            placebo_dispersion.loc[date] = placebo_frame.std(
+                axis=1, ddof=1
+            )
         in_strength.loc[date] = strength
 
         if return_diagnostics:
@@ -500,6 +503,7 @@ def build_network_characteristics(
                     "in_strength": strength.reindex(assets).to_numpy(dtype=float),
                     "effective_neighbours": effective,
                     "incoming_edge_jaccard": incoming_jaccard,
+                    "placebo_peer_momentum_sd": placebo_dispersion.loc[date].to_numpy(dtype=float),
                 }, index=assets),
             ))
             structure_rows.append({
@@ -513,6 +517,7 @@ def build_network_characteristics(
                 "edge_jaccard": edge_jaccard,
                 "edge_turnover": 1.0 - edge_jaccard if np.isfinite(edge_jaccard) else np.nan,
                 "mean_incoming_edge_jaccard": float(np.nanmean(incoming_jaccard)) if np.isfinite(incoming_jaccard).any() else np.nan,
+                "mean_placebo_dispersion": float(placebo_dispersion.loc[date].mean()),
             })
             previous_edges = current_edges
             previous_incoming = incoming
