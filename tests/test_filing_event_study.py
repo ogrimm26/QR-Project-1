@@ -45,7 +45,7 @@ def test_filing_events_are_mapped_to_first_strictly_later_month_end():
         prices, forward, filings
     )
 
-    first = panel.loc[panel["event_type"] == "First publication"]
+    first = panel.loc[panel["event_type"] == "First observed vintage"]
     amendment = panel.loc[panel["event_type"] == "Amendment"]
     assert first["formation_date"].nunique() == 1
     assert first["formation_date"].iloc[0] == pd.Timestamp("2020-02-29")
@@ -55,8 +55,8 @@ def test_filing_events_are_mapped_to_first_strictly_later_month_end():
         forward.loc[pd.Timestamp("2020-04-30"), "A"]
         - forward.loc[pd.Timestamp("2020-04-30"), ["B", "C"]].mean()
     )
-    assert "First publication" in summary.index
-    assert (pd.Timestamp("2020-02-29"), "First publication") in monthly.index
+    assert "First observed vintage" in summary.index
+    assert (pd.Timestamp("2020-02-29"), "First observed vintage") in monthly.index
 
 
 def test_month_end_availability_is_not_assumed_available_at_that_close():
