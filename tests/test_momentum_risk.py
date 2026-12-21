@@ -85,10 +85,13 @@ def test_risk_overlays_share_dates_and_report_dispersion_regimes():
     assert monthly["high_dispersion"].notna().any()
     assert summary.loc["Static momentum", "Mean gross exposure"] == pytest.approx(1.0)
     assert summary.loc["Market Inverse Volatility", "Mean gross exposure"] < 1.0
+    dispersion = states["cross_sectional_dispersion"]
+    past_median = dispersion.expanding(min_periods=24).median().shift(1)
     expected_regime = (
-        states["cross_sectional_dispersion"]
-        > states["cross_sectional_dispersion"].expanding(min_periods=24).median().shift(1)
-    ).shift(1)
+        (dispersion > past_median)
+        .where(dispersion.notna() & past_median.notna())
+        .shift(1)
+    )
     pd.testing.assert_series_equal(
         monthly["high_dispersion"],
         expected_regime.reindex(monthly.index),
