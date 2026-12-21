@@ -127,6 +127,21 @@ def test_missing_accounting_concepts_do_not_become_zero_revision_signals():
     assert pd.isna(features["revision_count_lookback"].iloc[3, 0])
 
 
+def test_unmeasurable_book_equity_is_not_imputed_as_zero_revision():
+    prices = _prices()
+    original = _filing("2020-02-15", book_equity=np.nan)
+    revised = _filing("2020-04-15", book_equity=55.0, revision=1)
+
+    features = build_pit_revision_characteristics(
+        prices, pd.DataFrame([original, revised])
+    )
+
+    assert features["roa_revision_momentum"].iloc[3, 0] == 0
+    assert pd.isna(features["book_equity_revision_momentum"].iloc[3, 0])
+    assert features["revision_count_lookback"].iloc[3, 0] == 0
+    assert pd.isna(features["days_since_last_revision"].iloc[3, 0])
+
+
 def test_invalid_lookback_and_momentum_windows_are_rejected():
     prices = _prices()
     filings = pd.DataFrame([_filing("2020-02-15")])
