@@ -67,7 +67,7 @@ def test_risk_overlays_share_dates_and_report_dispersion_regimes():
     )
 
     assert list(summary.index) == [
-        "Static momentum", "Inverse Volatility",
+        "Static momentum", "Market Inverse Volatility",
         "Drawdown Volatility", "Negative Skew Volatility",
         "Binary Drawdown Volatility",
     ]
