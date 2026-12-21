@@ -70,11 +70,13 @@ def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
                         "available_date": row.available_date,
                         "roa_revision": roa_change,
                         "book_equity_revision": book_change,
+                        "form": getattr(row, "form", None),
+                        "accession": getattr(row, "accession", None),
                     })
             previous = row
     return pd.DataFrame(events, columns=[
         "asset", "fiscal_period_end", "available_date",
-        "roa_revision", "book_equity_revision",
+        "roa_revision", "book_equity_revision", "form", "accession",
     ])
 
 
