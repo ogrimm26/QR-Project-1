@@ -1661,7 +1661,7 @@ with tab_risk:
         "Static momentum is compared with inverse-volatility, drawdown/volatility, "
         "and negative-skew/volatility de-risking. Scalers are capped at 1.0, so "
         "these overlays reduce exposure but never lever up. Paired net-return "
-        "differences use HAC inference; q-values adjust the three overlay tests."
+        "differences use HAC inference; q-values adjust the four overlay tests."
     )
     risk_left, risk_right = st.columns([1.4, 1])
     with risk_left:
