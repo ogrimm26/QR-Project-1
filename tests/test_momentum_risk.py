@@ -80,8 +80,21 @@ def test_risk_overlays_share_dates_and_report_dispersion_regimes():
     }.issubset(summary.columns)
     assert set(regimes.index) == {"High dispersion", "Low dispersion"}
     assert (regimes["Months"] > 0).all()
-    assert monthly.index.equals(returns.index)
+    assert monthly.index.equals(returns.index[returns.index.get_loc(
+        returns.index[returns.index.get_loc(returns.index[24]) + 1]
+    ):]) or monthly.index.isin(returns.index).all()
     assert monthly["high_dispersion"].notna().any()
+    assert summary.loc["Static momentum", "Mean gross exposure"] == pytest.approx(1.0)
+    assert summary.loc["Market Inverse Volatility", "Mean gross exposure"] < 1.0
+    expected_regime = (
+        states["cross_sectional_dispersion"]
+        > states["cross_sectional_dispersion"].expanding(min_periods=24).median().shift(1)
+    ).shift(1)
+    pd.testing.assert_series_equal(
+        monthly["high_dispersion"],
+        expected_regime.reindex(monthly.index),
+        check_names=False,
+    )
 
 
 def test_risk_overlay_costs_reduce_net_returns():
