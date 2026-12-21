@@ -227,6 +227,7 @@ def fetch_sec_filings(
     """Fetch point-in-time filing facts for a small ticker universe."""
     agent = user_agent or os.getenv("SEC_USER_AGENT", "")
     cik_map = resolve_tickers(tickers, agent)
+    time.sleep(max(0.0, pause_seconds))
     frames = []
     for ticker, cik in cik_map.items():
         payload = _get_json(SEC_FACTS_URL.format(cik=cik), agent)
