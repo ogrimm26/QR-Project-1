@@ -160,6 +160,14 @@ def test_hac_regression_does_not_compress_missing_calendar_months():
     assert gapped["hac_lags"] == 6
 
 
+def test_temporal_stability_requires_datetime_index():
+    _, signal, prices = _panels()
+    signal.index = signal.index.strftime("%Y-%m-%d")
+    prices.index = prices.index.strftime("%Y-%m-%d")
+    with pytest.raises(ValueError, match="DatetimeIndex"):
+        evaluate_temporal_stability(signal, prices)
+
+
 def test_temporal_stability_rejects_non_contiguous_monthly_axes():
     dates, signal, prices = _panels()
     missing_month = dates[30]
