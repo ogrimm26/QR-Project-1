@@ -270,19 +270,25 @@ The network module now reports raw peer momentum, a degree-matched placebo peer 
 
 The residual signal is estimated separately at each formation date against own-stock 12–1 momentum, log market capitalisation, and SIC two-digit industry fixed effects when SIC is available. Market capitalisation is reconstructed from contemporaneous unadjusted price and the latest shares-outstanding vintage publicly available by that date. SEC Company Facts SIC metadata and synthetic SIC labels are retained. The current Sharadar adapter does not expose SIC, so Sharadar runs omit industry fixed effects and explicitly report the coverage limitation; no sector label is inferred from its security category.
 
-The dashboard compares observed and degree-matched placebo rank IC and displays the neutralised signal. These are diagnostics rather than causal tests. Degree-preserving randomisation does not preserve geography, sector, common ownership, edge-weight topology, or the full dependence structure of the original graph. A stronger next step is an out-of-sample model ablation and long–short placebo portfolio comparison on identical dates and assets.
+The dashboard compares observed and degree-matched placebo rank IC and displays the neutralised signal. The directed lead–lag score is also compared with a symmetric contemporaneous-correlation peer score estimated over the same trailing target-return window. The symmetric baseline corrects across the full family of undirected pairs, retains an edge when either endpoint selects it among its top-k neighbours, and normalises incoming weights. It asks whether directional timing adds information beyond ordinary positive co-movement. These are diagnostics rather than causal tests. Degree-preserving randomisation does not preserve geography, sector, common ownership, edge-weight topology, or the full dependence structure of the original graph. A stronger next step is an out-of-sample model ablation and long–short placebo portfolio comparison on identical dates and assets.
 
 
 ### Phase A extension — Common-sample walk-forward ablation
 
-The dashboard now compares four Ridge specifications: a non-network baseline, baseline plus raw peer momentum, baseline plus neutralised peer momentum, and baseline plus degree-matched placebo peer momentum. The baseline excludes all network-derived fields, including network in-strength and observed-minus-placebo excess.
+The dashboard now compares five Ridge specifications: a non-network baseline, baseline plus directed lead–lag peer momentum, baseline plus symmetric correlation peer momentum, baseline plus neutralised peer momentum, and baseline plus degree-matched placebo peer momentum. The baseline excludes all network-derived fields, including network in-strength and observed-minus-placebo excess.
 
-The comparison uses a strict common complete-case sample: an asset-date is eligible only when every baseline characteristic, each of the three candidate peer-momentum features, and the next-period target are observed. All four specifications therefore share identical target observations. Each model is refit using only strictly prior formation dates, with the same rolling window and Ridge penalty.
+The comparison uses a strict common complete-case sample: an asset-date is eligible only when every baseline characteristic, each of the four candidate peer-momentum features, and the next-period target are observed. All four specifications therefore share identical target observations. Each model is refit using only strictly prior formation dates, with the same rolling window and Ridge penalty.
 
 Reported outcomes are monthly out-of-sample rank IC, Newey–West HAC inference for mean rank IC, pooled cross-sectional OOS R-squared, and cost-aware dollar-neutral long–short portfolio metrics. Portfolio weights formed at date t are aligned with the forward return from t to t+1. The common-sample restriction can materially reduce coverage; the dashboard reports the retained observation count.
 
 This is an incremental predictive ablation, not a causal design. The placebo is a feature from a degree-matched random graph, not an independent market benchmark. Portfolio metrics deduct proportional turnover costs but do not include short-borrow fees, financing, market impact, liquidity constraints, or capacity. Synthetic-data results remain software validation rather than market evidence.
 
+
+
+
+### Public implementation cross-check — graph diffusion
+
+The public repository [tatsunori-ono/graph-diffusion-equity-research](https://github.com/tatsunori-ono/graph-diffusion-equity-research) provides a useful engineering cross-check: it explicitly timestamps rolling graphs at t−1, tests future-perturbation invariance of earlier predictions, refits models walk-forward, and reports permutation/bootstrap diagnostics. QR1 adapts the testing discipline, not its graph definition: that project uses rolling contemporaneous correlation and residual-return diffusion, whereas QR1's primary graph estimates directed source-to-target lead–lag dependence. Its small-universe reported real-data results are negative; no performance numbers are transferred or treated as evidence for QR1.
 
 ### Phase E — Market frictions and implementability (H16–H18)
 
