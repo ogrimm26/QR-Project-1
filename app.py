@@ -1112,7 +1112,7 @@ with tab_ablation:
     )
     st.info(
         "Common-sample rule: an asset-date is retained only when every baseline feature, "
-        "all three network features, and the next-period target are observed. This makes "
+        "all four network features, and the next-period target are observed. This makes "
         "the variants directly comparable, at the cost of reducing coverage."
     )
     st.dataframe(
@@ -1157,7 +1157,8 @@ with tab_ablation:
                 "summary": network_ablation_summary,
                 "monthly_rank_ic": ablation_ic,
                 "prediction_baseline": network_ablation_predictions["Baseline"],
-                "prediction_raw_peer": network_ablation_predictions["Raw peer momentum"],
+                "prediction_directed_peer": network_ablation_predictions["Directed lead-lag peer momentum"],
+                "prediction_symmetric_peer": network_ablation_predictions["Symmetric correlation peer momentum"],
                 "prediction_neutralised": network_ablation_predictions["Neutralised peer momentum"],
                 "prediction_placebo": network_ablation_predictions["Degree-matched placebo"],
             },
