@@ -118,7 +118,7 @@ def build_momentum_risk_scalers(
     ).where(volatility.notna() & drawdown.notna())
 
     return pd.DataFrame({
-        "inverse_volatility": inverse_vol,
+        "market_inverse_volatility": inverse_vol,
         "drawdown_volatility": drawdown_vol,
         "negative_skew_volatility": skew_vol,
         "binary_drawdown_volatility": binary_drawdown_vol,
