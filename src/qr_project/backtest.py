@@ -50,7 +50,6 @@ def equal_weight_benchmark(
     return available.div(totals, axis=0).fillna(0.0)
 
 
-
 def _drift_aware_turnover(
     target: pd.DataFrame,
     held: pd.DataFrame,
@@ -136,7 +135,6 @@ def backtest(
     }, index=returns.index)
 
 
-
 def long_short_weights(
     signal: pd.DataFrame,
     quantile: float = 0.20,
@@ -211,8 +209,6 @@ def backtest_long_short(
         )
 
     gross = (held * returns).sum(axis=1)
-    # Formation at t determines holdings over t -> t+1, so charge the
-    # rebalance cost in the same period as the newly formed holdings' return.
     turnover, costs, net_return = _drift_aware_turnover(
         target, held, returns, gross, cost_bps, include_cash=False
     )
@@ -226,3 +222,69 @@ def backtest_long_short(
         "net_exposure": held.sum(axis=1),
         "gross_exposure": held.abs().sum(axis=1),
     }, index=returns.index)
+
+
+def backtest_forward_aligned_long_short(
+    forward_returns: pd.DataFrame,
+    formation_weights: pd.DataFrame,
+    cost_bps: float = 10.0,
+) -> pd.DataFrame:
+    """Backtest weights and forward labels sharing the same formation dates.
+
+    Unlike :func:`backtest_long_short`, which applies prior-row holdings to
+    contemporaneous realised returns, this function applies the weights at
+    date t directly to the forward return labelled t (the return from t to
+    t+1). Turnover and costs are charged at that same formation date. This
+    alignment is required for cross-sectional prediction/ablation studies
+    whose target panel is already forward shifted.
+    """
+    if cost_bps < 0:
+        raise ValueError("cost_bps cannot be negative")
+    if not forward_returns.index.equals(formation_weights.index) or not forward_returns.columns.equals(
+        formation_weights.columns
+    ):
+        raise ValueError("forward_returns and formation_weights must have identical axes")
+    if np.isinf(formation_weights.to_numpy(dtype=float)).any():
+        raise ValueError("weights must not contain infinite values")
+
+    target = formation_weights.fillna(0.0).astype(float)
+    missing = target.ne(0.0) & ~np.isfinite(forward_returns)
+    if missing.any().any():
+        date, asset = missing.stack()[lambda x: x].index[0]
+        raise ValueError(
+            f"missing forward return for held asset {asset} at {date}"
+        )
+
+    gross = (target * forward_returns.fillna(0.0)).sum(axis=1)
+    turnover = pd.Series(0.0, index=target.index)
+    costs = pd.Series(0.0, index=target.index)
+    net = pd.Series(0.0, index=target.index)
+    drifted_previous = pd.Series(0.0, index=target.columns)
+
+    for position, date in enumerate(target.index):
+        if position == 0:
+            turnover.iloc[position] = 0.5 * float(target.iloc[position].abs().sum())
+        else:
+            turnover.iloc[position] = 0.5 * float(
+                target.iloc[position].sub(drifted_previous).abs().sum()
+            )
+        costs.iloc[position] = turnover.iloc[position] * cost_bps / 10_000.0
+        net.iloc[position] = gross.iloc[position] - costs.iloc[position]
+        nav = 1.0 + net.iloc[position]
+        if nav <= 0.0:
+            raise ValueError(f"portfolio NAV is non-positive at {date}")
+        asset_growth = 1.0 + forward_returns.iloc[position].where(
+            target.iloc[position].ne(0.0), 0.0
+        ).fillna(0.0)
+        drifted_previous = target.iloc[position].mul(asset_growth).div(nav)
+
+    return pd.DataFrame({
+        "gross_return": gross,
+        "turnover": turnover,
+        "cost": costs,
+        "net_return": net,
+        "long_exposure": target.clip(lower=0.0).sum(axis=1),
+        "short_exposure": -target.clip(upper=0.0).sum(axis=1),
+        "net_exposure": target.sum(axis=1),
+        "gross_exposure": target.abs().sum(axis=1),
+    }, index=target.index)
