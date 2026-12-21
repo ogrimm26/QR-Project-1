@@ -183,6 +183,7 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
         _filing("2020-03-15", period_end="2020-03-31"),
     ])
     filings["form"] = ["10-Q", "10-Q/A", "10-Q"]
+    filings["accession"] = ["initial", "amended", "new-period"]
 
     summary, by_asset, by_form = revision_coverage_summary(filings)
 
@@ -200,7 +201,8 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
     assert len(ledger) == 1
     assert ledger.loc[0, "form"] == "10-Q/A"
     assert ledger.loc[0, "is_amendment_form"]
-    assert ledger.loc[0, "previous_accession"] is None
+    assert ledger.loc[0, "previous_accession"] == "initial"
+    assert ledger.loc[0, "accession"] == "amended"
     assert ledger.loc[0, "roa_revision"] == pytest.approx(0.02)
     assert summary["observed_change_rate_per_followup_vintage"] == 1.0
 
