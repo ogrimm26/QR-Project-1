@@ -95,8 +95,9 @@ def build_research_manifest(
         "manifest_created_at_utc": created.astimezone(timezone.utc).isoformat(),
         "data_source": data_source,
         "data_availability_policy": (
-            "Fiscal period end is valid time; filing available_date is public time. "
-            "SEC and Sharadar adapters apply a one-calendar-day conservative lag. "
+            "Fiscal period end is valid time; SEC acceptance timestamps are retained "
+            "when available, and available_date is the conservative public-time proxy. "
+            "The SEC adapter applies a one-calendar-day lag after filingDate. "
             "Event study forms portfolios only at the first monthly formation date "
             "strictly after available_date."
         ),
