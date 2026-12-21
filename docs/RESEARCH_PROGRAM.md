@@ -454,7 +454,12 @@ This is a descriptive timing study, not a causal announcement test. First
 publications are not analyst-consensus earnings surprises, and overlapping
 events may share return windows. The event study deliberately discards the
 partial month between filing availability and the next month-end rather than
-assuming the filing was public before that month's close.
+assuming the filing was public before that month's close. The SEC adapter also
+retains the accession-level acceptance timestamp from the submissions endpoint
+when available. The conservative monthly formation rule still uses
+filingDate + one calendar day; acceptance time is preserved for audit and
+future daily-resolution research. Acceptance timestamps may be absent for
+older accessions not present in the SEC submissions recent-file index.
 
 
 **Reproducibility manifest.** The dashboard exports a JSON manifest containing
