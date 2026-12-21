@@ -229,7 +229,6 @@ def filing_availability_event_study(
             ),
         }
         for horizon in horizons:
-            column = f"abnormal_return_{horizon}m"
             monthly_column = f"mean_abnormal_{horizon}m"
             sample = monthly_type[monthly_column].dropna()
             row[f"Mean abnormal {horizon}m"] = (
