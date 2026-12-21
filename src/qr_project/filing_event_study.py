@@ -93,9 +93,10 @@ def filing_availability_event_study(
         prices.empty
         or not prices.index.is_monotonic_increasing
         or prices.index.has_duplicates
+        or prices.index.to_period("M").has_duplicates
         or prices.columns.has_duplicates
     ):
-        raise ValueError("prices must have non-empty, unique increasing axes")
+        raise ValueError("prices must have non-empty, unique increasing monthly axes")
     if not prices.index.equals(forward_returns.index) or not prices.columns.equals(
         forward_returns.columns
     ):
