@@ -108,6 +108,31 @@ def test_network_characteristics_are_point_in_time():
     )
 
 
+def test_future_perturbation_control_detects_a_deliberately_leaky_feature():
+    rng = np.random.default_rng(73)
+    dates = pd.date_range("2018-01-31", periods=50, freq="ME")
+    returns = pd.DataFrame(
+        rng.normal(size=(50, 8)), index=dates,
+        columns=[f"A{i}" for i in range(8)],
+    )
+    cutoff = dates[35]
+    changed = returns.copy()
+    changed.loc[cutoff:] = changed.loc[cutoff:] + 5.0
+
+    def assert_future_invariant(builder):
+        baseline_feature = builder(returns)
+        perturbed_feature = builder(changed)
+        pd.testing.assert_series_equal(
+            baseline_feature.loc[cutoff],
+            perturbed_feature.loc[cutoff],
+        )
+
+    # A deliberately bad one-period lead must be caught by the same
+    # future-perturbation invariant used for the production graph features.
+    with pytest.raises(AssertionError):
+        assert_future_invariant(lambda panel: panel.shift(-1))
+
+
 def test_network_characteristics_have_expected_shape_and_lag():
     rng = np.random.default_rng(23)
     dates = pd.date_range("2018-01-31", periods=45, freq="ME")
