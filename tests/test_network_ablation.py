@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qr_project.network_ablation import walk_forward_network_ablation
+from qr_project.network_ablation import _bh_qvalues, walk_forward_network_ablation
 
 
 def test_network_ablation_uses_one_common_sample_for_all_variants():
@@ -65,3 +65,11 @@ def test_network_ablation_rejects_missing_variant_feature():
     frame = pd.DataFrame(np.ones((4, 4)), index=dates, columns=assets)
     with pytest.raises(ValueError, match="missing network features"):
         walk_forward_network_ablation({"baseline": frame}, frame)
+
+
+def test_bh_adjustment_keeps_non_estimable_predeclared_tests_in_family():
+    q_values = _bh_qvalues([0.01, 0.04, np.nan])
+
+    assert q_values[0] == pytest.approx(0.03)
+    assert q_values[1] == pytest.approx(0.06)
+    assert np.isnan(q_values[2])
