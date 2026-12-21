@@ -394,11 +394,14 @@ missing. Flat cross-sectional revision panels are standardised to zero for
 observed assets, because a month with no cross-sectional ranking information
 should not be discarded as if the data were unavailable.
 
-**Incremental-value protocol.** The dashboard compares a fixed six-factor
-baseline (12–1 momentum, reversal, low volatility, value, profitability and
-conservative investment) against the same Ridge specification augmented with
-ROA revision momentum, book-equity revision momentum, 365-day changed-vintage
-count and filing freshness. Both variants share a complete-case asset-date mask
+**Incremental-value protocol.** The dashboard compares a fixed baseline of six established
+price/accounting factors (12–1 momentum, reversal, low volatility, value,
+profitability and conservative investment) plus filing freshness against the
+same Ridge specification augmented with ROA revision momentum, book-equity
+revision momentum and 365-day changed-vintage count. Filing freshness is
+deliberately a baseline control rather than being credited to revision alpha.
+ROA revision acceleration and days since the last revision are exploratory
+single-feature diagnostics, not inputs to the confirmatory nested model. Both variants share a complete-case asset-date mask
 defined using predictor availability only. Realised forward returns are not
 used to define the prediction mask; they enter only as historical training
 labels after their outcomes have become observable, and as evaluation targets
