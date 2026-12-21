@@ -1708,6 +1708,12 @@ with tab_risk:
         file_name="momentum_risk_states.csv",
         mime="text/csv",
     )
+    st.download_button(
+        "Download monthly risk overlay returns",
+        data=momentum_risk_monthly.to_csv().encode("utf-8"),
+        file_name="momentum_risk_overlay_returns.csv",
+        mime="text/csv",
+    )
 
     left, right = st.columns(2)
     with left:
