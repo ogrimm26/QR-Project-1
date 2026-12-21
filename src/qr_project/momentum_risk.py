@@ -156,6 +156,27 @@ def _net_metrics(net_returns: pd.Series) -> dict[str, float]:
     }
 
 
+def _conditional_metrics(net_returns: pd.Series) -> dict[str, float]:
+    """Summarise an intermittent regime sample without annualising gaps."""
+    clean = net_returns.replace([np.inf, -np.inf], np.nan).dropna()
+    if clean.empty:
+        return {
+            "Mean monthly net return": np.nan,
+            "Monthly volatility": np.nan,
+            "Worst month": np.nan,
+            "CVaR 5%": np.nan,
+            "Months": 0,
+        }
+    tail = float(clean.quantile(0.05))
+    return {
+        "Mean monthly net return": float(clean.mean()),
+        "Monthly volatility": float(clean.std(ddof=1)),
+        "Worst month": float(clean.min()),
+        "CVaR 5%": float(clean.loc[clean <= tail].mean()),
+        "Months": int(clean.size),
+    }
+
+
 def evaluate_momentum_risk_overlays(
     signal: pd.DataFrame,
     returns: pd.DataFrame,
@@ -275,7 +296,7 @@ def evaluate_momentum_risk_overlays(
         sample = baseline_net.reindex(mask.index).where(mask).dropna()
         regime_rows.append({
             "Regime": regime,
-            **_net_metrics(sample),
+            **_conditional_metrics(sample),
             "Mean prior dispersion": float(dispersion.shift(1).where(mask).mean()),
         })
     regimes = pd.DataFrame(regime_rows).set_index("Regime")
