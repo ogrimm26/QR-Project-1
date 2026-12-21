@@ -246,13 +246,7 @@ def build_pit_revision_characteristics(
 def revision_coverage_summary(
     filings: pd.DataFrame,
 ) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
-    """Summarise observed vintage depth without assuming provider completeness.
-
-    The event rate uses all follow-up vintages as its denominator, including
-    vintages whose tracked accounting concepts cannot be compared. It is
-    therefore a conservative observed-change rate, not a true restatement rate.
-    Optional filing-form counts describe supplied rows only.
-    """
+    """Summarise vintage depth and concept comparability without assuming completeness."""
     clean = validate_filings(filings)
     period_counts = clean.groupby(["asset", "fiscal_period_end"]).size()
     asset_periods = period_counts.groupby(level="asset").agg(
@@ -260,22 +254,40 @@ def revision_coverage_summary(
         multi_vintage_periods=lambda values: int((values > 1).sum()),
         followup_vintages=lambda values: int((values - 1).clip(lower=0).sum()),
     )
-    events = _revision_events(clean)
-    event_counts = (
-        events.groupby("asset").size()
-        if not events.empty else pd.Series(dtype=int)
+
+    comparisons = _vintage_comparisons(clean)
+    measurable = (
+        comparisons["roa_comparable"] | comparisons["book_equity_comparable"]
     )
+    changed = comparisons.loc[comparisons["is_changed_event"]]
+    event_counts = changed.groupby("asset").size()
+    measurable_counts = comparisons.loc[measurable].groupby("asset").size()
+    unmeasurable_counts = comparisons.loc[~measurable].groupby("asset").size()
+
     asset_summary = asset_periods.join(
         event_counts.rename("observed_changed_events"), how="left"
-    ).fillna({"observed_changed_events": 0})
+    ).join(
+        measurable_counts.rename("measurable_followup_vintages"), how="left"
+    ).join(
+        unmeasurable_counts.rename("unmeasurable_followup_vintages"), how="left"
+    ).fillna({
+        "observed_changed_events": 0,
+        "measurable_followup_vintages": 0,
+        "unmeasurable_followup_vintages": 0,
+    })
     asset_summary["filing_records"] = clean.groupby("asset").size()
     asset_summary["observed_change_rate"] = asset_summary[
         "observed_changed_events"
     ].div(asset_summary["followup_vintages"].replace(0, np.nan))
+    asset_summary["observed_change_rate_measurable"] = asset_summary[
+        "observed_changed_events"
+    ].div(asset_summary["measurable_followup_vintages"].replace(0, np.nan))
     asset_summary = asset_summary.reset_index()
 
-    followups = int((period_counts - 1).clip(lower=0).sum())
-    changed_events = int(len(events))
+    followups = int(len(comparisons))
+    measurable_followups = int(measurable.sum())
+    unmeasurable_followups = followups - measurable_followups
+    changed_events = int(len(changed))
     summary = pd.Series({
         "assets": int(clean["asset"].nunique()),
         "filing_records": int(len(clean)),
@@ -283,39 +295,47 @@ def revision_coverage_summary(
         "multi_vintage_periods": int((period_counts > 1).sum()),
         "share_multi_vintage_periods": float((period_counts > 1).mean()),
         "followup_vintages": followups,
+        "measurable_followup_vintages": measurable_followups,
+        "unmeasurable_followup_vintages": unmeasurable_followups,
+        "share_measurable_followup_vintages": (
+            measurable_followups / followups if followups else np.nan
+        ),
         "observed_changed_events": changed_events,
         "observed_change_rate_per_followup_vintage": (
             changed_events / followups if followups else np.nan
         ),
+        "observed_change_rate_per_measurable_followup_vintage": (
+            changed_events / measurable_followups if measurable_followups else np.nan
+        ),
     }, name="value")
 
     if "form" in clean.columns:
-        followups_by_form: dict[str, int] = {}
-        for _, group in clean.groupby(
-            ["asset", "fiscal_period_end"], sort=False
-        ):
-            ordered = group.sort_values("available_date")
-            for row in ordered.iloc[1:].itertuples(index=False):
-                form = getattr(row, "form", None)
-                form = str(form) if pd.notna(form) else "Unknown"
-                followups_by_form[form] = followups_by_form.get(form, 0) + 1
-
         filing_counts = clean["form"].fillna("Unknown").astype(str).value_counts()
-        event_forms = events["form"].fillna("Unknown").astype(str)
+        comparison_forms = comparisons["form"].fillna("Unknown").astype(str)
+        followups_by_form = comparison_forms.value_counts()
+        measurable_by_form = comparison_forms.loc[measurable].value_counts()
+        unmeasurable_by_form = comparison_forms.loc[~measurable].value_counts()
+        event_forms = changed["form"].fillna("Unknown").astype(str)
         changed_by_form = event_forms.value_counts()
         amended_by_form = event_forms.loc[
             event_forms.str.upper().str.endswith("/A")
         ].value_counts()
         form_index = sorted(
             set(filing_counts.index)
-            | set(followups_by_form)
+            | set(followups_by_form.index)
             | set(changed_by_form.index)
         )
         form_summary = pd.DataFrame(index=pd.Index(form_index, name="form"))
         form_summary["filing_records"] = filing_counts.reindex(form_index).fillna(0)
-        form_summary["followup_vintages"] = pd.Series(
-            followups_by_form
-        ).reindex(form_index).fillna(0)
+        form_summary["followup_vintages"] = followups_by_form.reindex(
+            form_index
+        ).fillna(0)
+        form_summary["measurable_followup_vintages"] = measurable_by_form.reindex(
+            form_index
+        ).fillna(0)
+        form_summary["unmeasurable_followup_vintages"] = unmeasurable_by_form.reindex(
+            form_index
+        ).fillna(0)
         form_summary["observed_changed_events"] = changed_by_form.reindex(
             form_index
         ).fillna(0)
@@ -329,12 +349,17 @@ def revision_coverage_summary(
         form_summary["observed_change_rate"] = form_summary[
             "observed_changed_events"
         ].div(form_summary["followup_vintages"].replace(0, np.nan))
+        form_summary["observed_change_rate_measurable"] = form_summary[
+            "observed_changed_events"
+        ].div(form_summary["measurable_followup_vintages"].replace(0, np.nan))
     else:
         form_summary = pd.DataFrame(
             columns=[
                 "filing_records", "followup_vintages",
+                "measurable_followup_vintages", "unmeasurable_followup_vintages",
                 "observed_changed_events", "amended_form_changed_events",
                 "non_amended_form_changed_events", "observed_change_rate",
+                "observed_change_rate_measurable",
             ],
             index=pd.Index([], name="form"),
         )
