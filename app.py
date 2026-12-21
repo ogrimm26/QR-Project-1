@@ -1136,7 +1136,8 @@ with tab_ablation:
         "These diagnostics describe the directed lead–lag graph estimated from "
         "trailing returns available before each formation date. Edge Jaccard is "
         "the overlap with the preceding graph; effective neighbours is the "
-        "inverse concentration of incoming weights."
+        "inverse concentration of incoming weights. The placebo dispersion column "
+        "shows cross-seed standard deviation across the eight degree-preserving rewires."
     )
     left, right = st.columns([1.5, 1])
     with left:
@@ -1164,6 +1165,7 @@ with tab_ablation:
                 "in_strength": "{:.3f}",
                 "effective_neighbours": "{:.2f}",
                 "incoming_edge_jaccard": "{:.2f}",
+                "placebo_peer_momentum_sd": "{:.3f}",
             }),
             use_container_width=True,
         )
