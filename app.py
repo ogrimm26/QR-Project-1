@@ -22,7 +22,10 @@ from qr_project.multifactor import (
     build_characteristics, composite_factor_scores, standardize_characteristics,
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
-from qr_project.network import build_network_characteristics
+from qr_project.network import (
+    build_network_characteristics,
+    build_network_structure_diagnostics,
+)
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
@@ -425,6 +428,18 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         realised, market_cap_panel, industry_panel,
     )
 
+@st.cache_data(show_spinner=False)
+def _cached_network_structure_diagnostics(returns):
+    return build_network_structure_diagnostics(
+        returns,
+        window=36,
+        n_neighbors=5,
+        min_observations=24,
+        min_correlation=0.05,
+        fdr_q=0.10,
+    )
+
+
 @st.cache_data(show_spinner="Running filing-revision research...")
 def _cached_revision_research(
     prices, filings, standardized, filing_freshness, realised
@@ -502,6 +517,10 @@ def _cached_revision_research(
     temporal_summary, temporal_diagnostics,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
+
+network_structure_summary, network_asset_diagnostics = (
+    _cached_network_structure_diagnostics(returns)
+)
 
 # The revision study is cached independently from the main factor pipeline
 # so changing dashboard tabs or display controls does not rerun its nested models.
@@ -1102,6 +1121,49 @@ with tab_multi:
 
 
 with tab_ablation:
+    st.subheader("Network structure and stability")
+    st.caption(
+        "These diagnostics describe the directed lead–lag graph estimated from "
+        "trailing returns available before each formation date. Edge Jaccard is "
+        "the overlap with the preceding graph; effective neighbours is the "
+        "inverse concentration of incoming weights."
+    )
+    left, right = st.columns([1.5, 1])
+    with left:
+        fig = px.line(
+            network_structure_summary,
+            x=network_structure_summary.index,
+            y=["edge_density", "edge_jaccard"],
+            title="Graph density and month-to-month edge persistence",
+            labels={"value": "Share / Jaccard", "variable": "Diagnostic"},
+        )
+        fig.update_layout(hovermode="x unified", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        latest_network_date = network_asset_diagnostics.index.get_level_values(
+            "date"
+        ).max()
+        latest_network_assets = (
+            network_asset_diagnostics.xs(latest_network_date, level="date")
+            .sort_values("in_strength", ascending=False)
+            .head(12)
+        )
+        st.caption(f"Latest estimated graph: {latest_network_date:%Y-%m}")
+        st.dataframe(
+            latest_network_assets.style.format({
+                "in_strength": "{:.3f}",
+                "effective_neighbours": "{:.2f}",
+                "incoming_edge_jaccard": "{:.2f}",
+            }),
+            use_container_width=True,
+        )
+    st.download_button(
+        "Download network structure diagnostics",
+        data=network_asset_diagnostics.to_csv().encode("utf-8"),
+        file_name="network_structure_by_asset.csv",
+        mime="text/csv",
+    )
+
     st.subheader("Does network information add out-of-sample value?")
     st.caption(
         "Seven Ridge specifications are refit at every formation date using only "
