@@ -32,6 +32,12 @@ from qr_project.fundamentals import (
     build_pit_fundamental_characteristics, build_pit_neutralization_panels,
     generate_synthetic_filings,
 )
+from qr_project.fundamental_revisions import (
+    build_pit_revision_characteristics,
+    revision_coverage_summary,
+    standardize_revision_characteristics,
+)
+from qr_project.revision_study import evaluate_revision_incremental_value
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings, fetch_daily_dollar_volume
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
@@ -426,6 +432,42 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     temporal_summary, temporal_diagnostics,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
+
+# The revision study is a separate, matched-sample nested experiment. The
+# baseline is deliberately restricted to six established price/accounting
+# characteristics; revision variables are added without changing the target,
+# training window, regularisation, or asset-date evaluation sample.
+revision_raw = build_pit_revision_characteristics(prices, filings)
+revision_model_raw = {
+    "ROA revision momentum": revision_raw["roa_revision_momentum"],
+    "Book-equity revision momentum": revision_raw["book_equity_revision_momentum"],
+    "Revision count (365d)": revision_raw["revision_count_lookback"],
+    "Filing freshness": -revision_raw["filing_age_days"],
+}
+revision_model_features = standardize_revision_characteristics(
+    revision_model_raw
+)
+revision_baseline_keys = (
+    "momentum_12_1", "reversal_1m", "low_volatility",
+    "book_to_market", "gross_profitability", "asset_growth",
+)
+revision_baseline_features = {
+    name: standardized[name] for name in revision_baseline_keys
+}
+(
+    revision_model_summary, revision_feature_summary,
+    revision_monthly_diagnostics, revision_predictions,
+) = evaluate_revision_incremental_value(
+    revision_baseline_features,
+    revision_model_features,
+    realised,
+    train_window=60,
+    min_train_months=24,
+    ridge_alpha=10.0,
+)
+revision_coverage, revision_coverage_by_asset, revision_coverage_by_form = (
+    revision_coverage_summary(filings)
+)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
     standardized, realised, train_window=60, min_train_months=24,
