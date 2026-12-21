@@ -50,7 +50,7 @@ Deterministic synthetic market and filing data exercise the research pipeline an
 
 - Historical adjusted prices are retrieved through `yfinance`; company facts are retrieved from SEC `data.sec.gov`.
 - Provide a descriptive SEC User-Agent containing a contact email.
-- Filing accession numbers and forms are retained when joining SEC observations. Partial amendment vintages are preserved by carrying forward each unreported concept only from an earlier vintage of the same fiscal period; values are never backfilled from later filings. Because Company Facts does not supply intraday availability times, data becomes available from the following calendar day.
+- Filing accession numbers, forms and SEC acceptance timestamps (where available from submissions metadata) are retained. Partial amendment vintages are preserved by carrying forward each unreported concept only from an earlier vintage of the same fiscal period; values are never backfilled from later filings. The conservative public-availability proxy remains the calendar day after filingDate, while acceptance time is retained for audit.
 - SEC Company Facts is an extracted XBRL feed, not a complete historical restatement archive. Issuer-specific concepts and dimensional facts may be absent.
 
 ### Sharadar point-in-time
