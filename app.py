@@ -439,23 +439,30 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
 # training window, regularisation, or asset-date evaluation sample.
 revision_raw = build_pit_revision_characteristics(prices, filings)
 revision_eligibility = standardized["momentum_12_1"].notna()
-revision_model_raw = {
-    "ROA revision momentum": revision_raw["roa_revision_momentum"].where(
-        revision_eligibility
-    ),
+revision_diagnostic_raw = {
+    "ROA revision momentum": revision_raw["roa_revision_momentum"],
+    "ROA revision acceleration": revision_raw["roa_revision_acceleration"],
     "Book-equity revision momentum": revision_raw[
         "book_equity_revision_momentum"
-    ].where(revision_eligibility),
-    "Revision count (365d)": revision_raw["revision_count_lookback"].where(
-        revision_eligibility
-    ),
-    "Filing freshness": -revision_raw["filing_age_days"].where(
-        revision_eligibility
-    ),
+    ],
+    "Revision count (365d)": revision_raw["revision_count_lookback"],
+    "Days since last revision": revision_raw["days_since_last_revision"],
 }
-revision_model_features = standardize_revision_characteristics(
-    revision_model_raw
+revision_diagnostic_raw = {
+    name: frame.where(revision_eligibility)
+    for name, frame in revision_diagnostic_raw.items()
+}
+revision_diagnostic_features = standardize_revision_characteristics(
+    revision_diagnostic_raw
 )
+revision_model_keys = (
+    "ROA revision momentum",
+    "Book-equity revision momentum",
+    "Revision count (365d)",
+)
+revision_model_features = {
+    name: revision_diagnostic_features[name] for name in revision_model_keys
+}
 revision_baseline_keys = (
     "momentum_12_1", "reversal_1m", "low_volatility",
     "book_to_market", "gross_profitability", "asset_growth",
@@ -463,6 +470,10 @@ revision_baseline_keys = (
 revision_baseline_features = {
     name: standardized[name] for name in revision_baseline_keys
 }
+# Filing freshness is a baseline control, not credited to revision features.
+revision_baseline_features["filing_freshness"] = hypothesis_signals[
+    "filing_freshness"
+]
 (
     revision_model_summary, revision_feature_summary,
     revision_monthly_diagnostics, revision_predictions,
@@ -470,6 +481,7 @@ revision_baseline_features = {
     revision_baseline_features,
     revision_model_features,
     realised,
+    diagnostic_features=revision_diagnostic_features,
     train_window=60,
     min_train_months=24,
     ridge_alpha=10.0,
@@ -773,9 +785,9 @@ with tab_multi:
     st.subheader("Filing revisions · matched-sample incremental test")
     st.caption(
         "The baseline uses 12–1 momentum, reversal, low volatility, value, "
-        "profitability and conservative investment. The augmented model adds "
-        "ROA revision momentum, book-equity revision momentum, 365-day revision "
-        "count and filing freshness. Both Ridge models use the same 60-month "
+        "profitability, conservative investment and filing freshness. The "
+        "augmented model adds ROA revision momentum, book-equity revision "
+        "momentum and 365-day changed-vintage count. Both Ridge models use the same 60-month "
         "rolling window, 24-month minimum history, alpha=10 and identical "
         "asset-date observations. Each forecast is trained only on strictly "
         "prior forward-return labels."
