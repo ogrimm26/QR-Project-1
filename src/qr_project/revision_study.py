@@ -174,9 +174,9 @@ def evaluate_revision_incremental_value(
     feature_rows = []
     feature_p_values = []
     for name, panel in revision_features.items():
-        ic = information_coefficients(
-            panel.where(common), forward_returns
-        )["Rank IC"]
+        # Exploratory univariate diagnostics use each feature's own available
+        # sample; the nested model comparison above remains strictly matched.
+        ic = information_coefficients(panel, forward_returns)["Rank IC"]
         sample = ic.dropna()
         test = (
             hac_mean_test(sample)
@@ -190,7 +190,7 @@ def evaluate_revision_incremental_value(
             "HAC t-stat": float(test.get("t_stat", np.nan)),
             "p-value": p_value,
             "Months": len(sample),
-            "Mean cross-section": float(common.sum(axis=1).mean()),
+            "Mean cross-section": float(panel.notna().sum(axis=1).mean()),
         })
     feature_summary = pd.DataFrame(feature_rows).set_index("Feature")
     feature_summary["q-value"] = _bh_adjust(feature_p_values)
