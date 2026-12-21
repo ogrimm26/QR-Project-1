@@ -103,7 +103,8 @@ def test_missing_accounting_concepts_do_not_become_zero_revision_signals():
 
     assert pd.isna(features["roa_revision_momentum"].iloc[3, 0])
     assert pd.isna(features["book_equity_revision_momentum"].iloc[3, 0])
-    assert features["revision_count_lookback"].iloc[3, 0] == 1
+    # A later vintage is not a measurable revision when prior values are absent.
+    assert features["revision_count_lookback"].iloc[3, 0] == 0
 
 
 def test_invalid_lookback_and_momentum_windows_are_rejected():
