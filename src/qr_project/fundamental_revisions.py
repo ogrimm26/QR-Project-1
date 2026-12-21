@@ -325,6 +325,10 @@ def revision_coverage_summary(
         form_summary["amended_form_changed_events"] = amended_by_form.reindex(
             form_index
         ).fillna(0)
+        form_summary["non_amended_form_changed_events"] = (
+            form_summary["observed_changed_events"]
+            - form_summary["amended_form_changed_events"]
+        )
         form_summary["observed_change_rate"] = form_summary[
             "observed_changed_events"
         ].div(form_summary["followup_vintages"].replace(0, np.nan))
@@ -333,7 +337,7 @@ def revision_coverage_summary(
             columns=[
                 "filing_records", "followup_vintages",
                 "observed_changed_events", "amended_form_changed_events",
-                "observed_change_rate",
+                "non_amended_form_changed_events", "observed_change_rate",
             ],
             index=pd.Index([], name="form"),
         )
