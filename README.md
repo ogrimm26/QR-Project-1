@@ -12,7 +12,7 @@ The dashboard brings together:
 
 - **Price signals:** 12–1 momentum, short-term reversal and low volatility.
 - **Accounting signals:** value, profitability, conservative investment, ROA trends, leverage and filing-vintage features.
-- **Network features:** peer momentum and return-derived network centrality.
+- **Network features:** directed lead–lag peer momentum, a symmetric contemporaneous-correlation benchmark, degree-matched graph placebos, and return-derived network centrality.
 - **Forecast models:** Ridge, Elastic Net and rolling Fama–MacBeth.
 - **Diagnostics:** Pearson IC, Spearman rank IC, Newey–West/HAC inference, quantile portfolios, cross-sectional OOS R², coefficient paths and factor-crowding diagnostics.
 - **Implementation screens:** long-only and dollar-neutral long–short portfolios, turnover and proportional transaction-cost sensitivity.
@@ -115,7 +115,8 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/sec_edgar.py` — SEC company-facts and market-price adapter
 - `src/qr_project/sharadar.py` — Sharadar filings, prices, delisting events and S&P 500 membership
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
-- `src/qr_project/network.py` — directed return lead–lag network features
+- `src/qr_project/network.py` — directed lead–lag and symmetric correlation network features
+- `src/qr_project/network_sensitivity.py` — predeclared one-at-a-time graph parameter sensitivity
 - `src/qr_project/hypotheses.py` — predeclared hypothesis suite, HAC inference and FDR adjustment
 - `src/qr_project/backtest.py` — portfolio construction, drift-aware turnover and transaction costs
 - `src/qr_project/research.py` — IC, quantile portfolios and inference

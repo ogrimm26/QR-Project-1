@@ -142,6 +142,84 @@ def estimate_lead_lag_network(
     return weight_frame, strength_series
 
 
+def estimate_symmetric_correlation_network(
+    returns: pd.DataFrame,
+    *,
+    n_neighbors: int = 5,
+    min_observations: int = 24,
+    min_correlation: float = 0.05,
+    fdr_q: float = 0.10,
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Estimate a symmetric contemporaneous-correlation neighbour graph.
+
+    This is the deliberately simpler benchmark for the directed lead-lag
+    network. Pairwise correlations are tested once per undirected pair, with
+    Benjamini-Hochberg correction across the full upper-triangle family.
+    Significant positive edges above the correlation floor are retained when
+    either endpoint selects the other among its top-k neighbours. The support
+    is therefore symmetric; columns are then normalised to produce incoming
+    peer weights for the same scoring convention as the directed graph.
+
+    The graph uses only the supplied trailing history and is not a causal
+    network. A comparison against this baseline asks whether directional
+    timing adds information beyond ordinary contemporaneous co-movement.
+    """
+    _validate_panel(returns, "returns")
+    if n_neighbors < 1 or min_observations < 3:
+        raise ValueError("n_neighbors must be positive and min_observations at least three")
+    if not 0.0 <= min_correlation < 1.0:
+        raise ValueError("min_correlation must lie in [0, 1)")
+    if not 0.0 < fdr_q <= 1.0:
+        raise ValueError("fdr_q must lie in (0, 1]")
+
+    assets = returns.columns
+    demeaned = returns.sub(returns.mean(axis=1), axis=0).to_numpy(dtype=float)
+    correlations, counts = _pairwise_correlations(
+        demeaned, demeaned, min_observations
+    )
+    upper = np.triu_indices(len(assets), k=1)
+    pair_corr = correlations[upper]
+    pair_count = counts[upper]
+    degrees_of_freedom = np.maximum(pair_count - 2.0, 1.0)
+    safe_corr = np.clip(np.abs(pair_corr), 0.0, 1.0 - 1e-12)
+    t_statistics = safe_corr * np.sqrt(
+        degrees_of_freedom / np.maximum(1.0 - np.square(safe_corr), 1e-12)
+    )
+    p_values = 2.0 * student_t.sf(t_statistics, degrees_of_freedom)
+    p_values[(pair_count < min_observations) | ~np.isfinite(pair_corr)] = np.nan
+    significant = _benjamini_hochberg_mask(p_values, fdr_q)
+    candidates = significant & (pair_corr > min_correlation)
+
+    candidate_adjacency = np.zeros((len(assets), len(assets)), dtype=bool)
+    candidate_adjacency[upper] = candidates
+    candidate_adjacency |= candidate_adjacency.T
+
+    selected_edges: set[tuple[int, int]] = set()
+    for node in range(len(assets)):
+        neighbours = np.flatnonzero(candidate_adjacency[node])
+        if not len(neighbours):
+            continue
+        order = neighbours[np.argsort(-correlations[node, neighbours])]
+        for neighbour in order[:n_neighbors]:
+            selected_edges.add((min(node, int(neighbour)), max(node, int(neighbour))))
+
+    raw_weights = np.zeros((len(assets), len(assets)), dtype=float)
+    for source, target in selected_edges:
+        raw_weights[source, target] = correlations[source, target]
+        raw_weights[target, source] = correlations[source, target]
+
+    strength = raw_weights.sum(axis=0)
+    weights = raw_weights.copy()
+    column_sums = weights.sum(axis=0)
+    valid_columns = column_sums > 0.0
+    weights[:, valid_columns] /= column_sums[valid_columns]
+    weight_frame = pd.DataFrame(weights, index=assets, columns=assets)
+    strength_series = pd.Series(
+        strength, index=assets, name="symmetric_network_in_strength"
+    )
+    return weight_frame, strength_series
+
+
 def degree_matched_random_weights(
     weights: pd.DataFrame, *, random_state: int = 7, swap_factor: int = 10
 ) -> pd.DataFrame:
@@ -292,7 +370,11 @@ def build_network_characteristics(
     industry_labels: pd.DataFrame | None = None,
     placebo_repeats: int = 10,
     random_state: int = 7,
-) -> dict[str, pd.DataFrame]:
+    return_diagnostics: bool = False,
+) -> (
+    dict[str, pd.DataFrame]
+    | tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]
+):
     """Build point-in-time peer momentum and network in-strength panels.
 
     At formation row t, the graph uses source returns through t-2 and target
@@ -322,8 +404,14 @@ def build_network_characteristics(
 
     assets = returns.columns
     peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    symmetric_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     placebo_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    placebo_dispersion = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     in_strength = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    structure_rows = []
+    structure_asset_rows = []
+    previous_edges = None
+    previous_incoming = None
     demeaned = returns.sub(returns.mean(axis=1), axis=0)
 
     for current in range(min_observations + 1, len(returns)):
@@ -345,6 +433,17 @@ def build_network_characteristics(
         date = returns.index[current]
         peer_momentum.loc[date] = _peer_momentum_score(weights, current_momentum)
 
+        symmetric_weights, _ = estimate_symmetric_correlation_network(
+            target_history,
+            n_neighbors=n_neighbors,
+            min_observations=min_observations,
+            min_correlation=min_correlation,
+            fdr_q=fdr_q,
+        )
+        symmetric_peer_momentum.loc[date] = _peer_momentum_score(
+            symmetric_weights, current_momentum
+        )
+
         placebo_scores = []
         for repeat in range(placebo_repeats):
             placebo_weights = degree_matched_random_weights(
@@ -356,10 +455,72 @@ def build_network_characteristics(
                 _peer_momentum_score(placebo_weights, current_momentum)
             )
         if placebo_scores:
-            placebo_peer_momentum.loc[date] = pd.concat(
-                placebo_scores, axis=1
-            ).median(axis=1)
+            placebo_frame = pd.concat(placebo_scores, axis=1)
+            placebo_peer_momentum.loc[date] = placebo_frame.median(axis=1)
+            placebo_dispersion.loc[date] = placebo_frame.std(
+                axis=1, ddof=1
+            )
         in_strength.loc[date] = strength
+
+        if return_diagnostics:
+            matrix = weights.to_numpy(dtype=float)
+            edge_mask = matrix > 0.0
+            edge_indices = np.argwhere(edge_mask)
+            current_edges = {
+                (int(source), int(target)) for source, target in edge_indices
+            }
+            incoming = {
+                target: set(np.flatnonzero(edge_mask[:, target]).tolist())
+                for target in range(len(assets))
+            }
+            in_degree = edge_mask.sum(axis=0).astype(int)
+            out_degree = edge_mask.sum(axis=1).astype(int)
+            concentration = np.square(matrix).sum(axis=0)
+            effective = np.divide(
+                1.0, concentration,
+                out=np.full(len(assets), np.nan, dtype=float),
+                where=concentration > 0.0,
+            )
+            incoming_jaccard = np.full(len(assets), np.nan, dtype=float)
+            if previous_incoming is not None:
+                for target in range(len(assets)):
+                    prior = previous_incoming[target]
+                    current_set = incoming[target]
+                    union = prior | current_set
+                    if union:
+                        incoming_jaccard[target] = len(prior & current_set) / len(union)
+            edge_jaccard = np.nan
+            if previous_edges is not None:
+                union = previous_edges | current_edges
+                if union:
+                    edge_jaccard = len(previous_edges & current_edges) / len(union)
+            edge_count = len(current_edges)
+            structure_asset_rows.append((
+                date,
+                pd.DataFrame({
+                    "in_degree": in_degree,
+                    "out_degree": out_degree,
+                    "in_strength": strength.reindex(assets).to_numpy(dtype=float),
+                    "effective_neighbours": effective,
+                    "incoming_edge_jaccard": incoming_jaccard,
+                    "placebo_peer_momentum_sd": placebo_dispersion.loc[date].to_numpy(dtype=float),
+                }, index=assets),
+            ))
+            structure_rows.append({
+                "date": date,
+                "edge_count": edge_count,
+                "edge_density": edge_count / max(len(assets) * (len(assets) - 1), 1),
+                "mean_in_degree": float(in_degree.mean()),
+                "mean_out_degree": float(out_degree.mean()),
+                "mean_in_strength": float(strength.mean()),
+                "mean_effective_neighbours": float(np.nanmean(effective)) if np.isfinite(effective).any() else np.nan,
+                "edge_jaccard": edge_jaccard,
+                "edge_turnover": 1.0 - edge_jaccard if np.isfinite(edge_jaccard) else np.nan,
+                "mean_incoming_edge_jaccard": float(np.nanmean(incoming_jaccard)) if np.isfinite(incoming_jaccard).any() else np.nan,
+                "mean_placebo_dispersion": float(placebo_dispersion.loc[date].mean()),
+            })
+            previous_edges = current_edges
+            previous_incoming = incoming
 
     excess_peer_momentum = peer_momentum - placebo_peer_momentum
     neutral_peer_momentum = neutralize_cross_sectional_signal(
@@ -368,10 +529,43 @@ def build_network_characteristics(
         market_cap,
         industry_labels,
     )
-    return {
+    features = {
         "peer_momentum": peer_momentum,
+        "peer_momentum_symmetric": symmetric_peer_momentum,
         "network_in_strength": in_strength,
         "peer_momentum_placebo": placebo_peer_momentum,
         "peer_momentum_excess": excess_peer_momentum,
         "peer_momentum_neutralized": neutral_peer_momentum,
     }
+    if not return_diagnostics:
+        return features
+
+    summary_columns = [
+        "edge_count", "edge_density", "mean_in_degree", "mean_out_degree",
+        "mean_in_strength", "mean_effective_neighbours", "edge_jaccard",
+        "edge_turnover", "mean_incoming_edge_jaccard",
+        "mean_placebo_dispersion",
+    ]
+    asset_columns = [
+        "in_degree", "out_degree", "in_strength", "effective_neighbours",
+        "incoming_edge_jaccard", "placebo_peer_momentum_sd",
+    ]
+    summary = (
+        pd.DataFrame(structure_rows).set_index("date")
+        if structure_rows else pd.DataFrame(
+            columns=summary_columns,
+            index=pd.DatetimeIndex([], name="date"),
+        )
+    )
+    asset_diagnostics = (
+        pd.concat(
+            [frame for _, frame in structure_asset_rows],
+            keys=[date for date, _ in structure_asset_rows],
+            names=["date", "asset"],
+        )
+        if structure_asset_rows else pd.DataFrame(
+            columns=asset_columns,
+            index=pd.MultiIndex.from_arrays([[], []], names=["date", "asset"]),
+        )
+    )
+    return features, summary, asset_diagnostics

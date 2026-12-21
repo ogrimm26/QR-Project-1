@@ -23,6 +23,7 @@ from qr_project.multifactor import (
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
 from qr_project.network import build_network_characteristics
+from qr_project.network_sensitivity import evaluate_network_parameter_sensitivity
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
@@ -291,7 +292,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     network_returns = (
         returns if universe_mask is None else returns.where(universe_mask)
     )
-    network_characteristics = build_network_characteristics(
+    (
+        network_characteristics,
+        network_structure_summary,
+        network_asset_diagnostics,
+    ) = build_network_characteristics(
         network_returns,
         raw_characteristics["momentum_12_1"],
         window=36,
@@ -302,8 +307,28 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         industry_labels=industry_panel,
         placebo_repeats=8,
         random_state=int(seed),
+        return_diagnostics=True,
     )
     raw_characteristics.update(network_characteristics)
+    sensitivity_assets = list(network_returns.columns)
+    if len(sensitivity_assets) > 100:
+        rng = np.random.default_rng(int(seed) + 91_117)
+        selected = np.sort(
+            rng.choice(len(sensitivity_assets), size=100, replace=False)
+        )
+        sensitivity_assets = [sensitivity_assets[index] for index in selected]
+    sensitivity_momentum = raw_characteristics["momentum_12_1"]
+    if universe_mask is not None:
+        sensitivity_momentum = sensitivity_momentum.where(universe_mask)
+    network_sensitivity_summary = evaluate_network_parameter_sensitivity(
+        network_returns[sensitivity_assets],
+        sensitivity_momentum[sensitivity_assets],
+        realised[sensitivity_assets],
+        min_observations=24,
+        fdr_q=0.10,
+        quantile=quantile,
+        cost_bps=cost_bps,
+    )
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
@@ -422,6 +447,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         market_friction_panel, market_friction_diagnostics,
         robustness_summary, robustness_diagnostics,
         temporal_summary, temporal_diagnostics,
+        network_structure_summary, network_asset_diagnostics,
+        network_sensitivity_summary,
         realised, market_cap_panel, industry_panel,
     )
 
@@ -500,6 +527,8 @@ def _cached_revision_research(
     market_friction_panel, market_friction_diagnostics,
     robustness_summary, robustness_diagnostics,
     temporal_summary, temporal_diagnostics,
+    network_structure_summary, network_asset_diagnostics,
+    network_sensitivity_summary,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
@@ -728,13 +757,14 @@ with tab_multi:
     st.subheader("Information-diffusion network")
     st.caption(
         "A directed graph links source stocks whose past returns historically "
-        "lead another stock's returns. Peer momentum aggregates neighbours' "
-        "own 12–1 momentum using only edges estimated from earlier observations. "
-        "This is a predictive network, not a causal graph."
+        "lead another stock's returns. Its peer-momentum score is compared with "
+        "a symmetric contemporaneous-correlation neighbour baseline. Both use "
+        "only trailing observations; neither graph is a causal network."
     )
     network_feature_names = [
-        "peer_momentum", "network_in_strength", "peer_momentum_placebo",
-        "peer_momentum_excess", "peer_momentum_neutralized",
+        "peer_momentum", "peer_momentum_symmetric", "network_in_strength",
+        "peer_momentum_placebo", "peer_momentum_excess",
+        "peer_momentum_neutralized",
     ]
     network_ic = pd.DataFrame({
         name: information_coefficients(standardized[name], realised)["Rank IC"]
@@ -1101,23 +1131,101 @@ with tab_multi:
 
 
 with tab_ablation:
+    st.subheader("Network structure and stability")
+    st.caption(
+        "These diagnostics describe the directed lead–lag graph estimated from "
+        "trailing returns available before each formation date. Edge Jaccard is "
+        "the overlap with the preceding graph; effective neighbours is the "
+        "inverse concentration of incoming weights. The placebo dispersion column "
+        "shows cross-seed standard deviation across the eight degree-preserving rewires."
+    )
+    left, right = st.columns([1.5, 1])
+    with left:
+        fig = px.line(
+            network_structure_summary,
+            x=network_structure_summary.index,
+            y=["edge_density", "edge_jaccard"],
+            title="Graph density and month-to-month edge persistence",
+            labels={"value": "Share / Jaccard", "variable": "Diagnostic"},
+        )
+        fig.update_layout(hovermode="x unified", legend_title_text="")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        latest_network_date = network_asset_diagnostics.index.get_level_values(
+            "date"
+        ).max()
+        latest_network_assets = (
+            network_asset_diagnostics.xs(latest_network_date, level="date")
+            .sort_values("in_strength", ascending=False)
+            .head(12)
+        )
+        st.caption(f"Latest estimated graph: {latest_network_date:%Y-%m}")
+        st.dataframe(
+            latest_network_assets.style.format({
+                "in_strength": "{:.3f}",
+                "effective_neighbours": "{:.2f}",
+                "incoming_edge_jaccard": "{:.2f}",
+                "placebo_peer_momentum_sd": "{:.3f}",
+            }),
+            use_container_width=True,
+        )
+    st.download_button(
+        "Download network structure diagnostics",
+        data=network_asset_diagnostics.to_csv().encode("utf-8"),
+        file_name="network_structure_by_asset.csv",
+        mime="text/csv",
+    )
+
+    st.subheader("Graph-parameter sensitivity")
+    st.caption(
+        "One parameter changes at a time around the 36-month / five-neighbour / "
+        "0.05 correlation-floor specification. When the selected universe exceeds "
+        "100 assets, this diagnostic uses a deterministic 100-asset subsample. "
+        "The table is descriptive: it does not select or optimise a setting."
+    )
+    st.dataframe(
+        network_sensitivity_summary.style.format({
+            "Correlation floor": "{:.2f}",
+            "Mean rank IC": "{:.3f}",
+            "Net CAGR": "{:.2%}",
+            "Net Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}",
+            "Mean one-way turnover": "{:.1%}",
+            "Sample assets": "{:,.0f}",
+            "Common target observations": "{:,.0f}",
+        }),
+        use_container_width=True,
+    )
+    st.download_button(
+        "Download graph sensitivity results",
+        data=network_sensitivity_summary.to_csv().encode("utf-8"),
+        file_name="network_parameter_sensitivity.csv",
+        mime="text/csv",
+    )
+
     st.subheader("Does network information add out-of-sample value?")
     st.caption(
-        "Four Ridge specifications are refit at every formation date using only "
-        "strictly prior labels. Baseline, raw peer momentum, neutralised peer momentum, "
-        "and degree-matched placebo are evaluated on one common date–asset sample. "
-        "Portfolios are dollar-neutral (100% long / 100% short) and use the selected "
-        "one-way trading cost. This is an ablation, not a causal identification design."
+        "Seven Ridge specifications are refit at every formation date using only "
+        "strictly prior labels. They isolate directed peer momentum, network in-strength, "
+        "their combination, a symmetric correlation baseline, neutralised peer momentum, "
+        "and a degree-matched placebo against one non-network baseline. Portfolios are "
+        "dollar-neutral (100% long / 100% short) and use the selected one-way trading cost. "
+        "This is an ablation, not a causal identification design."
     )
     st.info(
         "Common-sample rule: an asset-date is retained only when every baseline feature, "
-        "all three network features, and the next-period target are observed. This makes "
+        "all five candidate network features, and the next-period target are observed. This makes "
         "the variants directly comparable, at the cost of reducing coverage."
     )
     st.dataframe(
         network_ablation_summary.style.format({
             "Mean rank IC": "{:.3f}", "IC HAC t-stat": "{:.2f}",
             "IC HAC p-value": "{:.3f}", "OOS R²": "{:.3f}",
+            "Incremental mean rank IC": "{:+.3f}",
+            "Incremental IC HAC t-stat": "{:.2f}",
+            "Incremental IC HAC p-value": "{:.3f}",
+            "Incremental IC q-value": "{:.3f}",
+            "Incremental OOS R²": "{:+.3f}",
             "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
             "Max drawdown": "{:.2%}", "Mean one-way turnover": "{:.1%}",
             "Common target observations": "{:,.0f}",
@@ -1156,7 +1264,10 @@ with tab_ablation:
                 "summary": network_ablation_summary,
                 "monthly_rank_ic": ablation_ic,
                 "prediction_baseline": network_ablation_predictions["Baseline"],
-                "prediction_raw_peer": network_ablation_predictions["Raw peer momentum"],
+                "prediction_directed_peer": network_ablation_predictions["Directed lead-lag peer momentum"],
+                "prediction_network_in_strength": network_ablation_predictions["Network in-strength"],
+                "prediction_directed_plus_strength": network_ablation_predictions["Directed peer momentum + in-strength"],
+                "prediction_symmetric_peer": network_ablation_predictions["Symmetric correlation peer momentum"],
                 "prediction_neutralised": network_ablation_predictions["Neutralised peer momentum"],
                 "prediction_placebo": network_ablation_predictions["Degree-matched placebo"],
             },
