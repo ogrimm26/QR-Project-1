@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import statsmodels.api as sm
-from scipy.stats import spearmanr
+from scipy.stats import spearmanr, t as student_t
 
 from qr_project.hypotheses import _bh_adjust
-from qr_project.research import forward_returns
+from qr_project.research import forward_returns, hac_mean_test
 
 
 def _rank_ic(signal: pd.Series, target: pd.Series, min_assets: int) -> float:
@@ -36,6 +35,7 @@ def _hac_regression(
     min_months: int,
     max_lags: int,
 ) -> pd.Series:
+    """OLS slope with Newey-West errors matched by calendar-month distance."""
     pair = pd.concat(
         [dependent.rename("y"), regressor.rename("x")], axis=1
     ).replace([np.inf, -np.inf], np.nan).dropna()
@@ -44,17 +44,63 @@ def _hac_regression(
             "effect": np.nan, "t_stat": np.nan, "p_value": np.nan,
             "observations": len(pair), "hac_lags": np.nan,
         })
-    design = sm.add_constant(pair["x"].to_numpy(dtype=float))
-    model = sm.OLS(pair["y"].to_numpy(dtype=float), design).fit(
-        cov_type="HAC",
-        cov_kwds={"maxlags": min(max_lags, len(pair) - 1)},
+    if not isinstance(pair.index, pd.DatetimeIndex):
+        raise ValueError("HAC regression requires a DatetimeIndex")
+
+    ordinals = _monthly_ordinals(pair.index)
+    calendar_span = int(ordinals[-1] - ordinals[0] + 1)
+    if max_lags < 0 or max_lags >= calendar_span:
+        raise ValueError("max_lags must be non-negative and smaller than calendar span")
+
+    x = pair["x"].to_numpy(dtype=float)
+    y = pair["y"].to_numpy(dtype=float)
+    design = np.column_stack([np.ones(len(pair)), x])
+    if np.linalg.matrix_rank(design) < 2:
+        return pd.Series({
+            "effect": np.nan, "t_stat": np.nan, "p_value": np.nan,
+            "observations": len(pair), "hac_lags": int(max_lags),
+        })
+
+    coefficients = np.linalg.lstsq(design, y, rcond=None)[0]
+    residuals = y - design @ coefficients
+    scores = design * residuals[:, None]
+    meat = scores.T @ scores
+    period_to_position = {
+        int(period): position for position, period in enumerate(ordinals)
+    }
+    for lag in range(1, max_lags + 1):
+        pairs = [
+            (position, period_to_position[int(period + lag)])
+            for position, period in enumerate(ordinals)
+            if int(period + lag) in period_to_position
+        ]
+        if not pairs:
+            continue
+        left, right = np.asarray(pairs, dtype=int).T
+        cross = scores[left].T @ scores[right]
+        weight = 1.0 - lag / (max_lags + 1.0)
+        meat += weight * (cross + cross.T)
+
+    bread = np.linalg.pinv(design.T @ design)
+    covariance = bread @ meat @ bread
+    degrees_of_freedom = len(pair) - design.shape[1]
+    if degrees_of_freedom > 0:
+        covariance *= len(pair) / degrees_of_freedom
+    standard_errors = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    slope_se = float(standard_errors[1])
+    slope_t = (
+        float(coefficients[1] / slope_se) if slope_se > 0.0 else np.nan
+    )
+    p_value = (
+        float(2.0 * student_t.sf(abs(slope_t), df=degrees_of_freedom))
+        if np.isfinite(slope_t) and degrees_of_freedom > 0 else np.nan
     )
     return pd.Series({
-        "effect": float(model.params[1]),
-        "t_stat": float(model.tvalues[1]),
-        "p_value": float(model.pvalues[1]),
-        "observations": int(model.nobs),
-        "hac_lags": min(max_lags, len(pair) - 1),
+        "effect": float(coefficients[1]),
+        "t_stat": slope_t,
+        "p_value": p_value,
+        "observations": len(pair),
+        "hac_lags": int(max_lags),
     })
 
 
@@ -64,22 +110,20 @@ def _hac_mean(
     min_months: int,
     max_lags: int,
 ) -> pd.Series:
+    """Test a mean without compressing gaps in the monthly calendar."""
     clean = series.replace([np.inf, -np.inf], np.nan).dropna().astype(float)
     if len(clean) < min_months:
         return pd.Series({
             "effect": np.nan, "t_stat": np.nan, "p_value": np.nan,
             "observations": len(clean), "hac_lags": np.nan,
         })
-    model = sm.OLS(clean.to_numpy(), np.ones((len(clean), 1))).fit(
-        cov_type="HAC",
-        cov_kwds={"maxlags": min(max_lags, len(clean) - 1)},
-    )
+    inference = hac_mean_test(clean, max_lags=max_lags)
     return pd.Series({
-        "effect": float(model.params[0]),
-        "t_stat": float(model.tvalues[0]),
-        "p_value": float(model.pvalues[0]),
-        "observations": int(model.nobs),
-        "hac_lags": min(max_lags, len(clean) - 1),
+        "effect": float(inference["mean"]),
+        "t_stat": float(inference["t_stat"]),
+        "p_value": float(inference["p_value"]),
+        "observations": int(inference["observations"]),
+        "hac_lags": int(inference["hac_lags"]),
     })
 
 
@@ -109,6 +153,12 @@ def evaluate_temporal_stability(
         raise ValueError("momentum_signal and prices must be non-empty")
     if not momentum_signal.index.equals(prices.index) or not momentum_signal.columns.equals(prices.columns):
         raise ValueError("momentum_signal and prices must have identical axes")
+    dates = pd.DatetimeIndex(momentum_signal.index)
+    if dates.has_duplicates or not dates.is_monotonic_increasing:
+        raise ValueError("monthly index must be unique and increasing")
+    ordinals = _monthly_ordinals(dates)
+    if len(ordinals) > 1 and not np.all(np.diff(ordinals) == 1):
+        raise ValueError("monthly index must be contiguous for row-shift forward returns")
     if min_months < 12 or min_assets < 3 or rolling_window < 2:
         raise ValueError("invalid minimum sample or rolling-window configuration")
     if not horizons or tuple(sorted(set(horizons))) != horizons or any(h < 1 for h in horizons):
