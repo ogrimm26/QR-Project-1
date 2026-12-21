@@ -138,4 +138,18 @@ def test_identical_comparative_republication_is_not_a_revision():
     assert features["filing_age_days"].iloc[3, 0] == 15
     assert features["revision_count_lookback"].iloc[3, 0] == 0
     assert pd.isna(features["days_since_last_revision"].iloc[3, 0])
-    assert pd.isna(features["roa_revision_momentum"].iloc[3, 0])
+    assert features["roa_revision_momentum"].iloc[3, 0] == 0
+    assert features["book_equity_revision_momentum"].iloc[3, 0] == 0
+
+
+
+def test_revision_activity_is_unknown_before_first_filing():
+    prices = _prices()
+    filings = pd.DataFrame([_filing("2020-02-15")])
+
+    features = build_pit_revision_characteristics(prices, filings)
+
+    assert pd.isna(features["roa_revision_momentum"].iloc[0, 0])
+    assert pd.isna(features["book_equity_revision_momentum"].iloc[0, 0])
+    assert pd.isna(features["revision_count_lookback"].iloc[0, 0])
+    assert features["roa_revision_momentum"].iloc[1, 0] == 0
