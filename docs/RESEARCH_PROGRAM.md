@@ -455,3 +455,14 @@ publications are not analyst-consensus earnings surprises, and overlapping
 events may share return windows. The event study deliberately discards the
 partial month between filing availability and the next month-end rather than
 assuming the filing was public before that month's close.
+
+
+**Reproducibility manifest.** The dashboard exports a JSON manifest containing
+the data source, universe and run settings, model specification, software
+versions, code revision when available, result summaries, and SHA-256
+fingerprints of the price, forward-return and filing panels. Credential-like
+configuration keys are redacted recursively. Non-finite results serialize as
+JSON null. The manifest identifies the exact input panels but does not archive
+the raw provider data; retain the source snapshot separately when licensing
+permits. The fingerprint is intended to detect accidental changes in inputs,
+not to replace source provenance or data licensing records.
