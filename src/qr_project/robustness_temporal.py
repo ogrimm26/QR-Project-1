@@ -153,7 +153,9 @@ def evaluate_temporal_stability(
         raise ValueError("momentum_signal and prices must be non-empty")
     if not momentum_signal.index.equals(prices.index) or not momentum_signal.columns.equals(prices.columns):
         raise ValueError("momentum_signal and prices must have identical axes")
-    dates = pd.DatetimeIndex(momentum_signal.index)
+    if not isinstance(momentum_signal.index, pd.DatetimeIndex):
+        raise ValueError("monthly index must be a DatetimeIndex")
+    dates = momentum_signal.index
     if dates.has_duplicates or not dates.is_monotonic_increasing:
         raise ValueError("monthly index must be unique and increasing")
     ordinals = _monthly_ordinals(dates)
