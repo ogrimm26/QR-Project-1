@@ -73,7 +73,7 @@ def test_first_publications_reset_filing_age_but_are_not_revision_events():
 
     assert features["filing_age_days"].iloc[4, 0] == 16
     assert pd.isna(features["days_since_last_revision"].iloc[4, 0])
-    assert pd.isna(features["revision_count_lookback"].iloc[4, 0])
+    assert features["revision_count_lookback"].iloc[4, 0] == 0
 
 
 def test_revision_count_respects_configured_availability_lookback():
