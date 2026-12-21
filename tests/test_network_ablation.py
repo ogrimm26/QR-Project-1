@@ -42,6 +42,9 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
         & frames["reversal_1m"].notna()
     ).sum().sum()
     assert predictions["Baseline"].iloc[:6].isna().all().all()
+    # Every forecast month has a same-date forward label and must enter the
+    # portfolio on that same formation date (not one month later).
+    assert (summary["Portfolio months"] == summary["Forecast months"]).all()
 
 
 def test_network_ablation_rejects_missing_variant_feature():

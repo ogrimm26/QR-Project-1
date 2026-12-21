@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .backtest import backtest_long_short, long_short_weights
+from .backtest import backtest_forward_aligned_long_short, long_short_weights
 from .metrics import performance_summary
 from .multifactor import cross_sectional_oos_r2, walk_forward_model_comparison
 from .research import hac_mean_test, information_coefficients
@@ -39,6 +39,8 @@ def walk_forward_network_ablation(
     every baseline feature, all three network features, and the target. This
     prevents a feature variant from gaining/losing observations because of
     missingness. Each model is still fitted strictly on prior formation dates.
+    The target is already forward-labelled at its formation date, so portfolio
+    weights must be applied to the same row rather than shifted a second time.
     """
     if not standardized:
         raise ValueError("standardized characteristics are required")
@@ -83,10 +85,10 @@ def walk_forward_network_ablation(
         except ValueError:
             inference = pd.Series(dtype=float)
         weights = long_short_weights(score, quantile=quantile, gross_exposure=2.0)
-        # The backtester applies prior-formation weights to the forward return
-        # indexed by the formation date; do not shift the target a second time.
-        portfolio = backtest_long_short(forward_returns, weights, cost_bps=cost_bps)
-        active = weights.shift(1).fillna(0.0).abs().sum(axis=1) > 0
+        portfolio = backtest_forward_aligned_long_short(
+            target, weights, cost_bps=cost_bps
+        )
+        active = weights.abs().sum(axis=1) > 0
         net = portfolio["net_return"].where(active).dropna()
         stats = performance_summary(net) if len(net) >= 2 else pd.Series(dtype=float)
         rows.append({
