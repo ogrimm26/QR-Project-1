@@ -47,6 +47,24 @@ def test_revision_study_compares_models_on_identical_asset_date_sample():
     assert "incremental_rank_ic_hac" in diagnostics.attrs
 
 
+def test_exploratory_diagnostics_do_not_expand_confirmatory_model():
+    baseline, revisions, forward = _panels()
+    diagnostics = {
+        **revisions,
+        "days_since_last_revision": revisions["roa_revision_momentum"] * -1.0,
+    }
+    diagnostics["days_since_last_revision"].iloc[:20, :] = np.nan
+
+    summary, feature_summary, _, _ = evaluate_revision_incremental_value(
+        baseline, revisions, forward,
+        diagnostic_features=diagnostics,
+        train_window=24, min_train_months=12, ridge_alpha=0.1,
+    )
+
+    assert summary.loc["Increment", "Features"] == len(revisions)
+    assert set(feature_summary.index) == set(diagnostics)
+
+
 def test_revision_study_detects_planted_incremental_predictive_information():
     baseline, revisions, forward = _panels(seed=21)
 
