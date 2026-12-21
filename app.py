@@ -421,6 +421,70 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         realised, market_cap_panel, industry_panel,
     )
 
+@st.cache_data(show_spinner="Running filing-revision research...")
+def _cached_revision_research(
+    prices, filings, standardized, filing_freshness, realised
+):
+    revision_raw = build_pit_revision_characteristics(prices, filings)
+    revision_eligibility = standardized["momentum_12_1"].notna()
+    revision_diagnostic_raw = {
+        "ROA revision momentum": revision_raw["roa_revision_momentum"],
+        "ROA revision acceleration": revision_raw["roa_revision_acceleration"],
+        "Book-equity revision momentum": revision_raw[
+            "book_equity_revision_momentum"
+        ],
+        "Revision count (365d)": revision_raw["revision_count_lookback"],
+        "Days since last revision": revision_raw["days_since_last_revision"],
+    }
+    revision_diagnostic_raw = {
+        name: frame.where(revision_eligibility)
+        for name, frame in revision_diagnostic_raw.items()
+    }
+    revision_diagnostic_features = standardize_revision_characteristics(
+        revision_diagnostic_raw
+    )
+    revision_model_keys = (
+        "ROA revision momentum",
+        "Book-equity revision momentum",
+        "Revision count (365d)",
+    )
+    revision_model_features = {
+        name: revision_diagnostic_features[name] for name in revision_model_keys
+    }
+    revision_baseline_keys = (
+        "momentum_12_1", "reversal_1m", "low_volatility",
+        "book_to_market", "gross_profitability", "asset_growth",
+    )
+    revision_baseline_features = {
+        name: standardized[name] for name in revision_baseline_keys
+    }
+    # Filing freshness is a baseline control, not credited to revision features.
+    revision_baseline_features["filing_freshness"] = filing_freshness
+    model_summary, feature_summary, monthly_diagnostics, predictions = (
+        evaluate_revision_incremental_value(
+            revision_baseline_features,
+            revision_model_features,
+            realised,
+            diagnostic_features=revision_diagnostic_features,
+            train_window=60,
+            min_train_months=24,
+            ridge_alpha=10.0,
+        )
+    )
+    coverage, coverage_by_asset, coverage_by_form = revision_coverage_summary(
+        filings
+    )
+    events = revision_event_ledger(filings)
+    event_summary, event_monthly, event_panel = filing_availability_event_study(
+        prices, realised, filings
+    )
+    return (
+        model_summary, feature_summary, monthly_diagnostics, predictions,
+        coverage, coverage_by_asset, coverage_by_form, events,
+        event_summary, event_monthly, event_panel,
+    )
+
+
 (
     prices, returns, signal, strategy, combined, ic, quantiles, summary,
     standardized, composites, predictions, coefficients, composite_ic,
@@ -435,66 +499,17 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
-# The revision study is a separate, matched-sample nested experiment. The
-# baseline controls for six established price/accounting characteristics plus
-# filing freshness; only revision variables are added to the augmented model.
-# Target, training window, regularisation and asset-date sample remain fixed.
-revision_raw = build_pit_revision_characteristics(prices, filings)
-revision_eligibility = standardized["momentum_12_1"].notna()
-revision_diagnostic_raw = {
-    "ROA revision momentum": revision_raw["roa_revision_momentum"],
-    "ROA revision acceleration": revision_raw["roa_revision_acceleration"],
-    "Book-equity revision momentum": revision_raw[
-        "book_equity_revision_momentum"
-    ],
-    "Revision count (365d)": revision_raw["revision_count_lookback"],
-    "Days since last revision": revision_raw["days_since_last_revision"],
-}
-revision_diagnostic_raw = {
-    name: frame.where(revision_eligibility)
-    for name, frame in revision_diagnostic_raw.items()
-}
-revision_diagnostic_features = standardize_revision_characteristics(
-    revision_diagnostic_raw
-)
-revision_model_keys = (
-    "ROA revision momentum",
-    "Book-equity revision momentum",
-    "Revision count (365d)",
-)
-revision_model_features = {
-    name: revision_diagnostic_features[name] for name in revision_model_keys
-}
-revision_baseline_keys = (
-    "momentum_12_1", "reversal_1m", "low_volatility",
-    "book_to_market", "gross_profitability", "asset_growth",
-)
-revision_baseline_features = {
-    name: standardized[name] for name in revision_baseline_keys
-}
-# Filing freshness is a baseline control, not credited to revision features.
-revision_baseline_features["filing_freshness"] = hypothesis_signals[
-    "filing_freshness"
-]
+# The revision study is cached independently from the main factor pipeline
+# so changing dashboard tabs or display controls does not rerun its nested models.
 (
     revision_model_summary, revision_feature_summary,
     revision_monthly_diagnostics, revision_predictions,
-) = evaluate_revision_incremental_value(
-    revision_baseline_features,
-    revision_model_features,
-    realised,
-    diagnostic_features=revision_diagnostic_features,
-    train_window=60,
-    min_train_months=24,
-    ridge_alpha=10.0,
+    revision_coverage, revision_coverage_by_asset, revision_coverage_by_form,
+    revision_events, filing_event_summary, filing_event_monthly,
+    filing_event_panel,
+) = _cached_revision_research(
+    prices, filings, standardized, hypothesis_signals["filing_freshness"], realised
 )
-revision_coverage, revision_coverage_by_asset, revision_coverage_by_form = (
-    revision_coverage_summary(filings)
-)
-revision_events = revision_event_ledger(filings)
-(
-    filing_event_summary, filing_event_monthly, filing_event_panel,
-) = filing_availability_event_study(prices, realised, filings)
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
     standardized, realised, train_window=60, min_train_months=24,
