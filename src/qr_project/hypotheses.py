@@ -134,9 +134,20 @@ def _filing_information_panels(
         "book_equity", "total_assets", "revenue", "gross_profit",
         "operating_income", "total_debt", "shares_outstanding",
     }
-    if revision_required.issubset(frame.columns):
+    if {"asset", "fiscal_period_end", "available_date",
+        "operating_income", "total_assets"}.issubset(frame.columns):
+        revision_frame = frame.copy()
+        for field in revision_required.difference(revision_frame.columns):
+            if field == "revision":
+                revision_frame[field] = 0
+            elif field == "shares_outstanding":
+                revision_frame[field] = 1.0
+            else:
+                revision_frame[field] = np.nan
         axis_panel = pd.DataFrame(np.nan, index=dates, columns=assets)
-        revision_panels = build_pit_revision_characteristics(axis_panel, frame)
+        revision_panels = build_pit_revision_characteristics(
+            axis_panel, revision_frame
+        )
         for name, panel in revision_panels.items():
             output[name] = panel
         # Retain the historical H14 key for downstream consumers while making
