@@ -52,6 +52,21 @@ def _event_rows(filings: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([first, changed], ignore_index=True)
 
 
+def _bh_adjust(p_values: list[float]) -> list[float]:
+    values = np.asarray(p_values, dtype=float)
+    valid = np.isfinite(values)
+    if not valid.any():
+        return [float("nan")] * len(values)
+    safe = np.where(valid, values, 1.0)
+    order = np.argsort(safe)
+    ranked = safe[order] * len(safe) / np.arange(1, len(safe) + 1)
+    adjusted = np.minimum.accumulate(ranked[::-1])[::-1]
+    result = np.full(len(values), np.nan)
+    result[order] = np.minimum(adjusted, 1.0)
+    result[~valid] = np.nan
+    return result.tolist()
+
+
 def filing_availability_event_study(
     prices: pd.DataFrame,
     forward_returns: pd.DataFrame,
@@ -222,9 +237,33 @@ def filing_availability_event_study(
             row[f"HAC t-stat {horizon}m"] = np.nan
             row[f"HAC p-value {horizon}m"] = np.nan
             if len(sample) >= 5:
-                test = hac_mean_test(sample)
-                row[f"HAC t-stat {horizon}m"] = float(test["t_stat"])
-                row[f"HAC p-value {horizon}m"] = float(test["p_value"])
+                periods = sample.index.to_period("M").asi8.astype(int)
+                calendar_span = int(periods[-1] - periods[0] + 1)
+                if calendar_span > 1:
+                    automatic_lags = max(
+                        1, int(4 * (calendar_span / 100) ** (2 / 9))
+                    )
+                    automatic_lags = min(automatic_lags, calendar_span - 1)
+                    lags = max(automatic_lags, horizon - 1)
+                    if lags < calendar_span:
+                        test = hac_mean_test(sample, max_lags=lags)
+                        row[f"HAC t-stat {horizon}m"] = float(test["t_stat"])
+                        row[f"HAC p-value {horizon}m"] = float(test["p_value"])
         summary_rows.append(row)
     summary = pd.DataFrame(summary_rows).set_index("Event type")
+    p_columns = [f"HAC p-value {horizon}m" for horizon in horizons]
+    p_values = [
+        value
+        for _, result in summary.iterrows()
+        for value in result[p_columns].tolist()
+    ]
+    q_values = _bh_adjust(p_values)
+    cursor = 0
+    for column in p_columns:
+        summary[f"BH q-value {column.removeprefix('HAC p-value ')}"] = np.nan
+    for event_type in summary.index:
+        for horizon in horizons:
+            column = f"BH q-value {horizon}m"
+            summary.loc[event_type, column] = q_values[cursor]
+            cursor += 1
     return summary, monthly, panel
