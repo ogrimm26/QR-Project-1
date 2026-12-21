@@ -66,6 +66,21 @@ def test_revision_acceleration_uses_successive_vintage_changes():
     assert features["roa_revision_momentum"].iloc[3, 0] == pytest.approx(0.15)
 
 
+def test_same_day_revisions_do_not_create_order_dependent_acceleration():
+    prices = _prices()
+    filings = pd.DataFrame([
+        _filing("2020-02-15", period_end="2019-12-31", roa_income=10.0),
+        _filing("2020-03-15", period_end="2020-03-31", roa_income=20.0),
+        _filing("2020-04-15", period_end="2019-12-31", roa_income=15.0, revision=1),
+        _filing("2020-04-15", period_end="2020-03-31", roa_income=25.0, revision=1),
+    ])
+
+    features = build_pit_revision_characteristics(prices, filings)
+
+    assert features["roa_revision_momentum"].iloc[3, 0] == pytest.approx(0.10)
+    assert pd.isna(features["roa_revision_acceleration"].iloc[3, 0])
+
+
 def test_first_publications_reset_filing_age_but_are_not_revision_events():
     prices = _prices()
     filings = pd.DataFrame([
