@@ -419,9 +419,11 @@ confused with the matched nested model comparison. The nested comparison is
 one predeclared confirmatory test, not a search over hyperparameters.
 
 **Coverage interpretation.** The vintage audit reports asset-period depth,
-multi-vintage share, follow-up vintage count and observed changed-vintage
-events. An accession-linked event ledger retains prior/current availability
-dates, ROA and book-equity values, filing forms and accession identifiers.
+multi-vintage share, follow-up vintage count, the share of follow-ups with at
+least one comparable tracked concept, and observed changed-vintage events.
+Change rates are reported both per all follow-ups and per comparable follow-up.
+An accession-linked event ledger retains prior/current availability dates, ROA
+and book-equity values, filing forms and accession identifiers.
 Where SEC form metadata exists, changed events are split between amendment
 forms and other forms; this is a document-type diagnostic, not proof that an
 amendment is a material restatement. The observed-change rate divides tracked changes by all supplied
