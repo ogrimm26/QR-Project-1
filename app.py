@@ -1164,6 +1164,8 @@ with tab_ablation:
                 "monthly_rank_ic": ablation_ic,
                 "prediction_baseline": network_ablation_predictions["Baseline"],
                 "prediction_directed_peer": network_ablation_predictions["Directed lead-lag peer momentum"],
+                "prediction_network_in_strength": network_ablation_predictions["Network in-strength"],
+                "prediction_directed_plus_strength": network_ablation_predictions["Directed peer momentum + in-strength"],
                 "prediction_symmetric_peer": network_ablation_predictions["Symmetric correlation peer momentum"],
                 "prediction_neutralised": network_ablation_predictions["Neutralised peer momentum"],
                 "prediction_placebo": network_ablation_predictions["Degree-matched placebo"],
