@@ -192,6 +192,9 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
     assert summary["observed_changed_events"] == 1
     assert by_asset.loc[0, "filing_records"] == 3
     assert by_form.loc["10-Q/A", "filing_records"] == 1
+    assert by_form.loc["10-Q/A", "followup_vintages"] == 1
+    assert by_form.loc["10-Q/A", "observed_changed_events"] == 1
+    assert by_form.loc["10-Q/A", "amended_form_changed_events"] == 1
     assert summary["observed_change_rate_per_followup_vintage"] == 1.0
 
 
