@@ -2,7 +2,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qr_project.fundamental_revisions import build_pit_revision_characteristics
+from qr_project.fundamental_revisions import (
+    build_pit_revision_characteristics,
+    revision_coverage_summary,
+)
 
 
 def _filing(available, *, period_end="2019-12-31", roa_income=10.0,
@@ -153,3 +156,24 @@ def test_revision_activity_is_unknown_before_first_filing():
     assert pd.isna(features["book_equity_revision_momentum"].iloc[0, 0])
     assert pd.isna(features["revision_count_lookback"].iloc[0, 0])
     assert features["roa_revision_momentum"].iloc[1, 0] == 0
+
+
+
+def test_revision_coverage_reports_vintage_depth_without_claiming_complete_restatements():
+    filings = pd.DataFrame([
+        _filing("2020-02-15"),
+        _filing("2020-04-15", roa_income=12.0, revision=1),
+        _filing("2020-03-15", period_end="2020-03-31"),
+    ])
+    filings["form"] = ["10-Q", "10-Q/A", "10-Q"]
+
+    summary, by_asset, by_form = revision_coverage_summary(filings)
+
+    assert summary["assets"] == 1
+    assert summary["asset_periods"] == 2
+    assert summary["multi_vintage_periods"] == 1
+    assert summary["followup_vintages"] == 1
+    assert summary["observed_changed_events"] == 1
+    assert by_asset.loc[0, "filing_records"] == 3
+    assert by_form.loc["10-Q/A", "filing_records"] == 1
+    assert summary["observed_change_rate_per_followup_vintage"] == 1.0
