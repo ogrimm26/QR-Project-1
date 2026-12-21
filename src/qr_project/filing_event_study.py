@@ -135,10 +135,15 @@ def filing_availability_event_study(
             peer_panel = forward_returns.iloc[start:end].drop(
                 columns=[event.asset]
             )
-            if peer_panel.empty or not np.isfinite(peer_panel.to_numpy()).all():
+            peer_monthly = peer_panel.mean(axis=1)
+            peer_counts = peer_panel.count(axis=1)
+            if (
+                peer_panel.empty
+                or (peer_counts < 2).any()
+                or not np.isfinite(peer_monthly.to_numpy()).all()
+            ):
                 peer_return = np.nan
             else:
-                peer_monthly = peer_panel.mean(axis=1)
                 peer_return = float(np.prod(1.0 + peer_monthly.to_numpy()) - 1.0)
 
             row[f"asset_return_{horizon}m"] = asset_return
@@ -203,7 +208,7 @@ def filing_availability_event_study(
         row = {
             "Event type": event_type,
             "Events": int(group["event_count"].sum()),
-            "Asset-months": int(group["asset"].nunique()),
+            "Asset-months": int(len(group)),
             "Event months": int(monthly_type["mean_abnormal_1m"].notna().sum())
             if "mean_abnormal_1m" in monthly_type else 0,
         }
