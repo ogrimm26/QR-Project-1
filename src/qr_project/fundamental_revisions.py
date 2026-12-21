@@ -273,13 +273,49 @@ def revision_coverage_summary(
     }, name="value")
 
     if "form" in clean.columns:
-        form_summary = (
-            clean["form"].fillna("Unknown").astype(str)
-            .value_counts().rename_axis("form").to_frame("filing_records")
+        followups_by_form: dict[str, int] = {}
+        for _, group in clean.groupby(
+            ["asset", "fiscal_period_end"], sort=False
+        ):
+            ordered = group.sort_values("available_date")
+            for row in ordered.iloc[1:].itertuples(index=False):
+                form = getattr(row, "form", None)
+                form = str(form) if pd.notna(form) else "Unknown"
+                followups_by_form[form] = followups_by_form.get(form, 0) + 1
+
+        filing_counts = clean["form"].fillna("Unknown").astype(str).value_counts()
+        event_forms = events["form"].fillna("Unknown").astype(str)
+        changed_by_form = event_forms.value_counts()
+        amended_by_form = event_forms.loc[
+            event_forms.str.upper().str.endswith("/A")
+        ].value_counts()
+        form_index = sorted(
+            set(filing_counts.index)
+            | set(followups_by_form)
+            | set(changed_by_form.index)
         )
+        form_summary = pd.DataFrame(index=pd.Index(form_index, name="form"))
+        form_summary["filing_records"] = filing_counts.reindex(form_index).fillna(0)
+        form_summary["followup_vintages"] = pd.Series(
+            followups_by_form
+        ).reindex(form_index).fillna(0)
+        form_summary["observed_changed_events"] = changed_by_form.reindex(
+            form_index
+        ).fillna(0)
+        form_summary["amended_form_changed_events"] = amended_by_form.reindex(
+            form_index
+        ).fillna(0)
+        form_summary["observed_change_rate"] = form_summary[
+            "observed_changed_events"
+        ].div(form_summary["followup_vintages"].replace(0, np.nan))
     else:
         form_summary = pd.DataFrame(
-            columns=["filing_records"], index=pd.Index([], name="form")
+            columns=[
+                "filing_records", "followup_vintages",
+                "observed_changed_events", "amended_form_changed_events",
+                "observed_change_rate",
+            ],
+            index=pd.Index([], name="form"),
         )
     return summary, asset_summary, form_summary
 
