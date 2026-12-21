@@ -101,7 +101,18 @@ Accounting characteristics are often treated as levels: profitability, leverage,
 - Test whether revision signals survive controls for the latest level, momentum, size, and industry.
 - Compare signals using accounting-period time versus actual publication-availability time.
 
-The existing filing-vintage engine is the foundation. Do not use fiscal-period end dates as publication dates, and do not overwrite old vintages with restated values.
+The filing-vintage engine now feeds `src/qr_project/fundamental_revisions.py`. It constructs event-time features from successive vintages of the same asset/fiscal period:
+
+- **ROA revision:** change in operating income / total assets between adjacent vintages of one fiscal period.
+- **ROA revision momentum:** sum of the latest four non-missing vintage-to-vintage ROA changes.
+- **ROA revision acceleration:** latest ROA change minus the preceding ROA change.
+- **Book-equity revision momentum:** sum of log percentage changes across the latest four eligible revisions; this compounds sequential percentage changes.
+- **Revision count:** number of subsequent-vintage events in the configured availability lookback.
+- **Freshness:** calendar days since the latest known filing and since the latest known revision are kept separate. An ordinary first publication resets filing age but is not a revision.
+
+Every feature is evaluated using only events whose conservative public-availability date is no later than the formation date. A later amendment can change future feature values, never historical ones. Missing accounting concepts remain missing rather than being interpreted as zero. The features are deliberately separate from the current accounting-level characteristics so incremental value can be tested by nested ablations.
+
+**Provider boundary:** these are filing-vintage changes, not analyst-consensus earnings surprises. SEC Company Facts exposes accession-linked reported facts but is not a complete restatement archive; the Sharadar as-reported dimensions also have provider-specific coverage and vintage semantics. A lack of observed revisions is therefore not evidence that a company had no economic restatements. Before empirical interpretation, record provider, dimension, filing forms, date coverage, and the share of issuer-periods with multiple usable vintages. Do not use fiscal-period end dates as publication dates, and do not overwrite old vintages with restated values.
 
 ## Research track 3 — Regime-conditioned factor premia
 
