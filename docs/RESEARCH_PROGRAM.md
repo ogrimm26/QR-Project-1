@@ -379,8 +379,11 @@ The feature layer separates:
 
 - **ROA revision momentum:** sum of the latest four non-missing same-period
   vintage-to-vintage ROA changes.
-- **ROA revision acceleration:** latest observed ROA revision change less the
-  preceding change. It remains missing until two comparable ROA changes exist.
+- **ROA revision acceleration:** the latest publication-date aggregate ROA
+  change less the preceding distinct publication-date aggregate. Same-day
+  changes are aggregated, and unchanged comparable vintages contribute zero.
+  It remains missing until two distinct publication dates with comparable ROA
+  changes exist.
 - **Book-equity revision momentum:** sum of log changes in positive book equity,
   equivalent to compounding the eligible percentage revisions.
 - **Revision count:** count of observed changed-vintage events over a
