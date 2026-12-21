@@ -40,7 +40,7 @@ def test_company_facts_preserves_filing_date_and_accession_vintage():
 
 def test_company_facts_rejects_incomplete_required_concepts():
     payload = {"facts": {"us-gaap": {"Assets": {"units": {"USD": [_obs(100)]}}}}}
-    with pytest.raises(ValueError, match="No complete supported"):
+    with pytest.raises(ValueError, match="No usable supported"):
         company_facts_to_filings(payload, "XYZ")
 
 
