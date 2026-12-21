@@ -2,7 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qr_project.robustness_temporal import evaluate_temporal_stability
+from qr_project.robustness_temporal import (
+    _hac_mean,
+    _hac_regression,
+    evaluate_temporal_stability,
+)
+from qr_project.research import hac_mean_test
 
 
 def _panels(n_dates=96, n_assets=40, seed=23):
@@ -104,3 +109,70 @@ def test_predeclared_midpoint_shift_detects_direction_of_level_change():
     )
     summary, _ = evaluate_temporal_stability(signal, prices)
     assert summary.loc["H23", "Effect"] < 0
+
+
+
+def test_hac_mean_matches_calendar_aware_reference_with_missing_months():
+    rng = np.random.default_rng(91)
+    dates = pd.date_range("2010-01-31", periods=60, freq="ME")
+    series = pd.Series(rng.normal(size=60), index=dates)
+    series.iloc[[5, 6, 19, 20, 41]] = np.nan
+
+    actual = _hac_mean(series, min_months=24, max_lags=6)
+    expected = hac_mean_test(series.dropna(), max_lags=6)
+
+    assert actual["effect"] == pytest.approx(expected["mean"])
+    assert actual["t_stat"] == pytest.approx(expected["t_stat"])
+    assert actual["p_value"] == pytest.approx(expected["p_value"])
+    assert actual["hac_lags"] == expected["hac_lags"] == 6
+
+
+def test_hac_regression_does_not_compress_missing_calendar_months():
+    rng = np.random.default_rng(101)
+    dates = pd.date_range("2010-01-31", periods=80, freq="ME")
+    x = rng.normal(size=80)
+    errors = np.zeros(80)
+    innovations = rng.normal(size=80)
+    for position in range(1, 80):
+        errors[position] = 0.85 * errors[position - 1] + innovations[position]
+    y = 0.15 * x + errors
+    keep = np.ones(80, dtype=bool)
+    keep[[10, 11, 12, 13, 27, 28, 29, 30, 54, 55, 56, 57]] = False
+
+    gapped = _hac_regression(
+        pd.Series(y[keep], index=dates[keep]),
+        pd.Series(x[keep], index=dates[keep]),
+        min_months=24,
+        max_lags=6,
+    )
+    compressed_dates = pd.date_range(
+        dates[0], periods=int(keep.sum()), freq="ME"
+    )
+    compressed = _hac_regression(
+        pd.Series(y[keep], index=compressed_dates),
+        pd.Series(x[keep], index=compressed_dates),
+        min_months=24,
+        max_lags=6,
+    )
+
+    assert gapped["effect"] == pytest.approx(compressed["effect"])
+    assert abs(gapped["t_stat"] - compressed["t_stat"]) > 0.01
+    assert gapped["hac_lags"] == 6
+
+
+def test_temporal_stability_requires_datetime_index():
+    _, signal, prices = _panels()
+    signal.index = signal.index.strftime("%Y-%m-%d")
+    prices.index = prices.index.strftime("%Y-%m-%d")
+    with pytest.raises(ValueError, match="DatetimeIndex"):
+        evaluate_temporal_stability(signal, prices)
+
+
+def test_temporal_stability_rejects_non_contiguous_monthly_axes():
+    dates, signal, prices = _panels()
+    missing_month = dates[30]
+    with pytest.raises(ValueError, match="contiguous"):
+        evaluate_temporal_stability(
+            signal.drop(index=missing_month),
+            prices.drop(index=missing_month),
+        )
