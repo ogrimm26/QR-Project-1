@@ -1688,7 +1688,7 @@ with tab_risk:
             "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
             "Max drawdown": "{:.2%}", "Worst month": "{:.2%}",
             "CVaR 5%": "{:.2%}", "Mean one-way turnover": "{:.1%}",
-            "Mean gross exposure": "{:.2f}", "Mean exposure scaler": "{:.2f}",
+            "Mean gross exposure": "{:.2f}",
             "Incremental mean net return": "{:+.3%}",
             "Incremental HAC t-stat": "{:.2f}",
             "Incremental HAC p-value": "{:.3f}",
