@@ -13,8 +13,10 @@ def _risk_panels():
     rng = np.random.default_rng(131)
     dates = pd.date_range("2012-01-31", periods=96, freq="ME")
     assets = [f"A{i}" for i in range(30)]
+    common_market = rng.normal(loc=0.003, scale=0.05, size=(96, 1))
+    idiosyncratic = rng.normal(scale=0.03, size=(96, 30))
     returns = pd.DataFrame(
-        rng.normal(loc=0.004, scale=0.05, size=(96, 30)),
+        common_market + idiosyncratic,
         index=dates,
         columns=assets,
     )
