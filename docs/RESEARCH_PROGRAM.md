@@ -219,7 +219,8 @@ Do not select the best of dozens of variants and then report its unadjusted t-st
 
 ### Phase B — Accounting information dynamics
 
-- [ ] Add filing-to-filing change, acceleration, and revision surprise features.
+- [x] Add filing-to-filing change, acceleration, and revision momentum features with vintage-depth coverage diagnostics.
+- [x] Add a matched-sample, strictly walk-forward baseline-versus-revision model comparison.
 - [ ] Add signal age and decay profiles.
 - [ ] Add a filing-event study around first public availability.
 - [ ] Separate original reports, amendments, and restatements in the audit output.
