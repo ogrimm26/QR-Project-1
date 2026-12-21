@@ -224,8 +224,9 @@ def filing_availability_event_study(
             "Event type": event_type,
             "Events": int(group["event_count"].sum()),
             "Asset-months": int(len(group)),
-            "Event months": int(monthly_type["mean_abnormal_1m"].notna().sum())
-            if "mean_abnormal_1m" in monthly_type else 0,
+            "Event months": int(
+                monthly_type[f"mean_abnormal_{horizons[0]}m"].notna().sum()
+            ),
         }
         for horizon in horizons:
             column = f"abnormal_return_{horizon}m"
