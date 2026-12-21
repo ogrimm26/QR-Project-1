@@ -760,6 +760,127 @@ with tab_multi:
         "the latest vintage published on or before that date. Later synthetic "
         "revisions cannot alter earlier historical signals."
     )
+    st.divider()
+    st.subheader("Filing revisions · matched-sample incremental test")
+    st.caption(
+        "The baseline uses 12–1 momentum, reversal, low volatility, value, "
+        "profitability and conservative investment. The augmented model adds "
+        "ROA revision momentum, book-equity revision momentum, 365-day revision "
+        "count and filing freshness. Both Ridge models use the same 60-month "
+        "rolling window, 24-month minimum history, alpha=10 and identical "
+        "asset-date observations. Each forecast is trained only on strictly "
+        "prior forward-return labels."
+    )
+    if data_source == "Synthetic":
+        st.warning(
+            "Synthetic filing vintages validate the mechanics only. Their "
+            "revision process is not calibrated to actual restatement behaviour "
+            "and cannot establish an equity-market premium."
+        )
+    delta_r2 = revision_model_summary.loc[
+        "Increment", "OOS cross-sectional R2"
+    ]
+    delta_ic = revision_model_summary.loc["Increment", "Mean OOS rank IC"]
+    delta_test = revision_monthly_diagnostics.attrs.get(
+        "incremental_rank_ic_hac", {}
+    )
+    r1, r2, r3, r4 = st.columns(4)
+    r1.metric(
+        "Incremental OOS R²",
+        f"{delta_r2:.3f}" if np.isfinite(delta_r2) else "N/A",
+    )
+    r2.metric(
+        "Incremental mean rank IC",
+        f"{delta_ic:.3f}" if np.isfinite(delta_ic) else "N/A",
+    )
+    r3.metric(
+        "HAC p-value · Δ rank IC",
+        f"{delta_test.get('p_value', np.nan):.3f}"
+        if np.isfinite(delta_test.get("p_value", np.nan)) else "N/A",
+    )
+    r4.metric(
+        "Matched OOS asset-months",
+        f"{int(revision_model_summary.loc['Baseline', 'Asset-date observations']):,}",
+    )
+    st.markdown("**Nested model comparison**")
+    st.dataframe(
+        revision_model_summary.style.format({
+            "OOS cross-sectional R2": "{:.3f}",
+            "Mean OOS rank IC": "{:.3f}",
+            "OOS months": "{:.0f}",
+            "Asset-date observations": "{:,.0f}",
+        }),
+        use_container_width=True,
+    )
+    revision_ic_plot = revision_monthly_diagnostics[
+        ["baseline_rank_ic", "augmented_rank_ic", "incremental_rank_ic"]
+    ]
+    fig = px.line(
+        revision_ic_plot,
+        x=revision_ic_plot.index,
+        y=revision_ic_plot.columns,
+        title="Monthly OOS rank IC · baseline versus revision-augmented",
+    )
+    fig.add_hline(y=0, line_dash="dash", line_color="gray")
+    fig.update_layout(yaxis_title="Spearman rank IC", legend_title_text="")
+    st.plotly_chart(fig, use_container_width=True)
+    st.markdown(
+        "**Exploratory single-feature diagnostics**  "
+        "(each feature uses its own available sample; q-values correct the "
+        "predeclared feature family)"
+    )
+    st.dataframe(
+        revision_feature_summary.style.format({
+            "Mean rank IC": "{:.3f}",
+            "HAC t-stat": "{:.2f}",
+            "p-value": "{:.3f}",
+            "q-value": "{:.3f}",
+            "Mean cross-section": "{:.1f}",
+        }),
+        use_container_width=True,
+    )
+    st.markdown("**Vintage coverage audit**")
+    v1, v2, v3, v4 = st.columns(4)
+    v1.metric("Asset-periods with multiple vintages",
+              f"{revision_coverage['share_multi_vintage_periods']:.1%}")
+    v2.metric("Observed changed-vintage events",
+              f"{int(revision_coverage['observed_changed_events']):,}")
+    v3.metric("Follow-up vintages",
+              f"{int(revision_coverage['followup_vintages']):,}")
+    v4.metric(
+        "Observed changes / follow-ups",
+        f"{revision_coverage['observed_change_rate_per_followup_vintage']:.1%}"
+        if np.isfinite(revision_coverage[
+            "observed_change_rate_per_followup_vintage"
+        ]) else "N/A",
+    )
+    st.caption(
+        "The observed-change rate divides measurable changes in tracked ROA or "
+        "positive book equity by all supplied follow-up vintages. It is a lower "
+        "bound on observed activity, not a restatement rate: provider archives "
+        "may omit amendments, and numeric changes are not classified as errors."
+    )
+    if not revision_coverage_by_form.empty:
+        st.dataframe(revision_coverage_by_form, use_container_width=True)
+    revision_download = pd.concat(
+        {
+            "model_summary": revision_model_summary,
+            "feature_summary": revision_feature_summary,
+            "monthly_diagnostics": revision_monthly_diagnostics,
+            "baseline_predictions": revision_predictions["Baseline"],
+            "augmented_predictions": revision_predictions["Baseline + revisions"],
+            "forward_returns": revision_predictions["Realised forward returns"],
+            "coverage_by_asset": revision_coverage_by_asset.set_index("asset"),
+        },
+        axis=1,
+    )
+    st.download_button(
+        "Download filing-revision study",
+        data=revision_download.to_csv().encode("utf-8"),
+        file_name="filing_revision_incremental_study.csv",
+        mime="text/csv",
+    )
+
     st.download_button(
         "Download multi-factor research outputs",
         data=pd.concat(
