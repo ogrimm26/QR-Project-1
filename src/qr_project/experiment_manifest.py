@@ -57,6 +57,7 @@ def build_research_manifest(
     data_source: str,
     run_configuration: dict[str, Any],
     model_configuration: dict[str, Any],
+    result_summary: dict[str, Any] | None = None,
     code_revision: str | None = None,
     manifest_created_at: datetime | None = None,
 ) -> dict[str, Any]:
@@ -102,6 +103,7 @@ def build_research_manifest(
         "input_snapshot": snapshot,
         "run_configuration": _redact_configuration(run_configuration),
         "model_configuration": _redact_configuration(model_configuration),
+        "result_summary": _redact_configuration(result_summary or {}),
         "software": {
             "python": platform.python_version(),
             "pandas": pd.__version__,
