@@ -69,6 +69,7 @@ def test_risk_overlays_share_dates_and_report_dispersion_regimes():
     assert list(summary.index) == [
         "Static momentum", "Inverse Volatility",
         "Drawdown Volatility", "Negative Skew Volatility",
+        "Binary Drawdown Volatility",
     ]
     assert summary["Months"].nunique() == 1
     assert (summary["Months"] > 0).all()
