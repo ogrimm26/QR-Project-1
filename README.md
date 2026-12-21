@@ -117,6 +117,7 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
 - `src/qr_project/network.py` — directed lead–lag and symmetric correlation network features
 - `src/qr_project/network_sensitivity.py` — predeclared one-at-a-time graph parameter sensitivity
+- `src/qr_project/momentum_risk.py` — lagged market risk states and momentum crash exposure overlays
 - `src/qr_project/hypotheses.py` — predeclared hypothesis suite, HAC inference and FDR adjustment
 - `src/qr_project/backtest.py` — portfolio construction, drift-aware turnover and transaction costs
 - `src/qr_project/research.py` — IC, quantile portfolios and inference
