@@ -122,3 +122,19 @@ def test_price_formation_index_must_be_unique_and_ordered():
 
     with pytest.raises(ValueError, match="unique increasing"):
         build_pit_revision_characteristics(prices, filings)
+
+
+
+def test_identical_comparative_republication_is_not_a_revision():
+    prices = _prices()
+    original = _filing("2020-02-15")
+    repeated = _filing("2020-04-15", revision=1)
+
+    features = build_pit_revision_characteristics(
+        prices, pd.DataFrame([original, repeated])
+    )
+
+    assert features["filing_age_days"].iloc[3, 0] == 15
+    assert features["revision_count_lookback"].iloc[3, 0] == 0
+    assert pd.isna(features["days_since_last_revision"].iloc[3, 0])
+    assert pd.isna(features["roa_revision_momentum"].iloc[3, 0])
