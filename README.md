@@ -108,6 +108,7 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/data.py` — synthetic market data
 - `src/qr_project/factors.py` — price-factor construction
 - `src/qr_project/fundamentals.py` — synthetic filings, revisions and point-in-time accounting signals
+- `src/qr_project/fundamental_revisions.py` — point-in-time vintage-to-vintage revision momentum, acceleration and filing freshness
 - `src/qr_project/sec_edgar.py` — SEC company-facts and market-price adapter
 - `src/qr_project/sharadar.py` — Sharadar filings, prices, delisting events and S&P 500 membership
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
