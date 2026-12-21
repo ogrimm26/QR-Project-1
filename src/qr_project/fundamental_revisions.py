@@ -272,3 +272,34 @@ def revision_coverage_summary(
             columns=["filing_records"], index=pd.Index([], name="form")
         )
     return summary, asset_summary, form_summary
+
+
+
+def standardize_revision_characteristics(
+    characteristics: dict[str, pd.DataFrame],
+    *,
+    clip: float = 3.0,
+) -> dict[str, pd.DataFrame]:
+    """Cross-sectionally z-score revision panels, mapping flat observed rows to 0.
+
+    A flat cross-section has no ranking information, but its observed values
+    are not missing. Keeping those observations at zero avoids silently
+    shrinking the matched sample merely because no issuer revised in a month.
+    """
+    if not characteristics:
+        raise ValueError("at least one revision characteristic is required")
+    if clip <= 0:
+        raise ValueError("clip must be positive")
+    first = next(iter(characteristics.values()))
+    output = {}
+    for name, frame in characteristics.items():
+        if not frame.index.equals(first.index) or not frame.columns.equals(
+            first.columns
+        ):
+            raise ValueError("all revision characteristics must have identical axes")
+        mean = frame.mean(axis=1)
+        std = frame.std(axis=1, ddof=0).replace(0.0, 1.0)
+        output[name] = frame.sub(mean, axis=0).div(std, axis=0).clip(
+            -clip, clip
+        ).where(frame.notna())
+    return output
