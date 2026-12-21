@@ -140,6 +140,12 @@ def build_pit_revision_characteristics(
                 asset_events["available_date"] <= date
             ]
             if known_events.empty:
+                # Once at least one filing is known, zero means no observed
+                # revision activity yet. Before the first filing, the feature
+                # remains missing because the issuer's vintage history is unknown.
+                output["roa_revision_momentum"].loc[date, asset] = 0.0
+                output["roa_revision_acceleration"].loc[date, asset] = 0.0
+                output["book_equity_revision_momentum"].loc[date, asset] = 0.0
                 continue
 
             latest_revision_date = known_events["available_date"].max()
