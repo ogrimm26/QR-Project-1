@@ -286,6 +286,15 @@ This is an incremental predictive ablation, not a causal design. The placebo is 
 
 
 
+### Research frontier — ordered signatures and economic peer networks
+
+Two 2026 papers motivate the next generation of the network study:
+
+- Cartea, Cucuringu, and Jin, [“Detecting lead–lag relationships in stock returns and portfolio strategies”](https://doi.org/10.1016/j.jempfin.2026.101775), *Journal of Empirical Finance* 89 (November 2026), Article 101775. Their key point is that a strong contemporaneous common factor can make ordinary cross-correlation peak at lag zero even when a delayed channel exists. They use ordered level-2 signatures and a discrete lag-1 antisymmetric statistic, \(\widehat A_{ij}=\frac{1}{2(n-1)}\sum_{t=2}^{n}(r_{i,t-1}r_{j,t}-r_{j,t-1}r_{i,t})\), to identify direction. **Next methodological extension:** implement this as a separate daily lead–lag benchmark, not as a silent replacement for the monthly Pearson graph. Daily corporate-action-adjusted returns, rolling-window inference, and realistic trading costs are prerequisites; the paper's reported performance is not transferable to QR1.
+- Avramov, Ge, Li, and Linton, [“Dual Peer Effects and Cross-Stock Predictability”](https://doi.org/10.1016/j.jfineco.2026.104274), *Journal of Financial Economics* 180 (2026), Article 104274. Their Peer Index combines peer strength with a firm's position in an economically motivated peer network and predicts returns and earnings surprises. **Next economic-link extension:** compare the return-inferred network with feasible industry/sector peer graphs first, then supplier/customer or analyst-coverage links only when point-in-time histories are available.
+
+These are research directions, not evidence that QR1 has an exploitable alpha. The signature statistic and economic peer index must be implemented as separate, predeclared benchmarks with their own point-in-time and cost tests.
+
 ### Phase A extension — Graph-parameter sensitivity
 
 The sensitivity module varies one setting at a time: graph window (24, 36, 60 months), neighbour count (3, 5, 8), or positive-correlation floor (0.02, 0.05, 0.10), with the 36 / 5 / 0.05 specification as the reference. All configurations are evaluated on the same complete-case asset-date sample and with the same forward-return alignment and turnover-cost model. This is descriptive robustness analysis, not a hyperparameter search: no configuration is selected based on its reported Sharpe or rank IC. When the selected universe exceeds 100 names, the sensitivity panel uses a deterministic 100-name subsample to keep the dashboard responsive; the primary network feature and walk-forward ablation continue to use the full selected universe.
