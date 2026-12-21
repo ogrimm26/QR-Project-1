@@ -192,10 +192,12 @@ def evaluate_momentum_risk_overlays(
         signal, quantile=quantile, eligible=eligible
     ).where(common_dates, axis=0).fillna(0.0)
 
-    strategy_weights = {"Static momentum": base_weights}
+    strategy_exposures = {
+        "Static momentum": pd.Series(1.0, index=signal.index)
+    }
     for name in scalers.columns:
-        strategy_weights[name.replace("_", " ").title()] = (
-            base_weights.mul(scalers[name], axis=0).fillna(0.0)
+        strategy_exposures[name.replace("_", " ").title()] = (
+            scalers[name].fillna(0.0)
         )
 
     net_returns = {}
@@ -206,8 +208,10 @@ def evaluate_momentum_risk_overlays(
         (base_weights.shift(1).fillna(0.0).sum(axis=1) > 0.0)
         | (base_weights.sum(axis=1) > 0.0)
     )
-    for label, weights in strategy_weights.items():
-        result = backtest(returns, weights, cost_bps=cost_bps)
+    for label, exposure in strategy_exposures.items():
+        result = backtest(
+            returns, base_weights, cost_bps=cost_bps, exposure=exposure
+        )
         net = result["net_return"].where(active).dropna()
         net_returns[label] = net
         turnover[label] = result["turnover"].where(active)
@@ -216,12 +220,8 @@ def evaluate_momentum_risk_overlays(
             "Strategy": label,
             **metrics,
             "Mean one-way turnover": float(turnover[label].mean()),
-            "Mean gross exposure": float(weights.sum(axis=1).where(active).mean()),
-            "Mean exposure scaler": (
-                1.0 if label == "Static momentum"
-                else float(weights.sum(axis=1).sum() / base_weights.sum(axis=1).sum())
-                if base_weights.sum(axis=1).sum() > 0.0 else np.nan
-            ),
+            "Mean gross exposure": float(exposure.where(active).mean()),
+            "Mean exposure scaler": float(exposure.where(active).mean()),
         })
         if label == "Static momentum":
             baseline_net = net
