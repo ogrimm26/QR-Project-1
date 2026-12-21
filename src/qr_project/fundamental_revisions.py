@@ -199,9 +199,17 @@ def build_pit_revision_characteristics(
                 output["roa_revision_momentum"].loc[date, asset] = float(
                     roa_changes.sum()
                 )
-            if len(roa_changes) >= 2:
+            # Multiple fiscal-period amendments can be published on the
+            # same date. Aggregate those changes before calculating acceleration
+            # so an arbitrary row order cannot create a false acceleration.
+            roa_by_publication = (
+                known_events.groupby("available_date")["roa_revision"]
+                .sum(min_count=1)
+                .dropna()
+            )
+            if len(roa_by_publication) >= 2:
                 output["roa_revision_acceleration"].loc[date, asset] = float(
-                    roa_changes.iloc[-1] - roa_changes.iloc[-2]
+                    roa_by_publication.iloc[-1] - roa_by_publication.iloc[-2]
                 )
 
             book_changes = known_events["book_equity_revision"].dropna().tail(
