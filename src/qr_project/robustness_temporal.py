@@ -112,6 +112,8 @@ def _hac_mean(
 ) -> pd.Series:
     """Test a mean without compressing gaps in the monthly calendar."""
     clean = series.replace([np.inf, -np.inf], np.nan).dropna().astype(float)
+    if not isinstance(clean.index, pd.DatetimeIndex):
+        raise ValueError("HAC mean test requires a DatetimeIndex")
     if len(clean) < min_months:
         return pd.Series({
             "effect": np.nan, "t_stat": np.nan, "p_value": np.nan,
