@@ -57,6 +57,7 @@ def test_risk_scalers_decrease_with_higher_volatility_and_downside_risk():
     assert scalers["negative_skew_volatility"].is_monotonic_decreasing
     assert scalers.min().min() >= 0.25
     assert scalers.max().max() <= 1.0
+    assert scalers["binary_drawdown_volatility"].tolist() == [1.0, 1.0, 0.5]
 
 
 def test_risk_overlays_share_dates_and_report_dispersion_regimes():
