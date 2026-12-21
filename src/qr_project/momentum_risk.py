@@ -48,7 +48,7 @@ def build_momentum_risk_states(
             volatility_window, min_periods=volatility_window
         ).std(ddof=1).shift(1) * np.sqrt(12.0)
     )
-    wealth = (1.0 + market_return.fillna(0.0)).cumprod()
+    wealth = (1.0 + market_return).cumprod()
     rolling_peak = wealth.rolling(
         volatility_window, min_periods=volatility_window
     ).max()
@@ -193,7 +193,10 @@ def evaluate_momentum_risk_overlays(
     turnover = {}
     rows = []
     baseline_net = None
-    active = base_weights.sum(axis=1) > 0.0
+    active = (
+        (base_weights.shift(1).fillna(0.0).sum(axis=1) > 0.0)
+        | (base_weights.sum(axis=1) > 0.0)
+    )
     for label, weights in strategy_weights.items():
         result = backtest(returns, weights, cost_bps=cost_bps)
         net = result["net_return"].where(active).dropna()
@@ -204,7 +207,7 @@ def evaluate_momentum_risk_overlays(
             "Strategy": label,
             **metrics,
             "Mean one-way turnover": float(turnover[label].mean()),
-            "Mean gross exposure": float(weights.sum(axis=1).mean()),
+            "Mean gross exposure": float(weights.sum(axis=1).where(active).mean()),
             "Mean exposure scaler": (
                 1.0 if label == "Static momentum"
                 else float(weights.sum(axis=1).sum() / base_weights.sum(axis=1).sum())
@@ -242,11 +245,12 @@ def evaluate_momentum_risk_overlays(
 
     dispersion = states["cross_sectional_dispersion"]
     past_median = dispersion.expanding(min_periods=24).median().shift(1)
-    high_dispersion = dispersion > past_median
+    regime_available = dispersion.notna() & past_median.notna()
+    high_dispersion = (dispersion > past_median).where(regime_available)
     regime_rows = []
     for regime, mask in (
-        ("High dispersion", high_dispersion),
-        ("Low dispersion", ~high_dispersion),
+        ("High dispersion", high_dispersion.eq(True)),
+        ("Low dispersion", high_dispersion.eq(False)),
     ):
         sample = baseline_net.reindex(mask.index).where(mask).dropna()
         regime_rows.append({
