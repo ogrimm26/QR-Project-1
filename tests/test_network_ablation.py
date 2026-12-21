@@ -13,7 +13,8 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
         name: pd.DataFrame(rng.normal(size=(30, 12)), index=dates, columns=assets)
         for name in (
             "momentum_12_1", "reversal_1m", "peer_momentum",
-            "peer_momentum_neutralized", "peer_momentum_placebo",
+            "peer_momentum_symmetric", "peer_momentum_neutralized",
+            "peer_momentum_placebo",
         )
     }
     target = 0.01 * frames["momentum_12_1"] + pd.DataFrame(
@@ -28,8 +29,9 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
     )
 
     assert set(predictions) == {
-        "Baseline", "Raw peer momentum",
-        "Neutralised peer momentum", "Degree-matched placebo",
+        "Baseline", "Directed lead-lag peer momentum",
+        "Symmetric correlation peer momentum", "Neutralised peer momentum",
+        "Degree-matched placebo",
     }
     common_counts = [int(frame.notna().sum().sum()) for frame in predictions.values()]
     assert len(set(common_counts)) == 1
@@ -38,6 +40,7 @@ def test_network_ablation_uses_one_common_sample_for_all_variants():
         target.notna() & frames["peer_momentum_placebo"].notna()
         & frames["peer_momentum_neutralized"].notna()
         & frames["peer_momentum"].notna()
+        & frames["peer_momentum_symmetric"].notna()
         & frames["momentum_12_1"].notna()
         & frames["reversal_1m"].notna()
     ).sum().sum()
