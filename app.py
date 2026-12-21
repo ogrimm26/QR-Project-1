@@ -294,7 +294,11 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
     network_returns = (
         returns if universe_mask is None else returns.where(universe_mask)
     )
-    network_characteristics = build_network_characteristics(
+    (
+        network_characteristics,
+        network_structure_summary,
+        network_asset_diagnostics,
+    ) = build_network_characteristics(
         network_returns,
         raw_characteristics["momentum_12_1"],
         window=36,
@@ -305,6 +309,7 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         industry_labels=industry_panel,
         placebo_repeats=8,
         random_state=int(seed),
+        return_diagnostics=True,
     )
     raw_characteristics.update(network_characteristics)
     if universe_mask is not None:
@@ -425,20 +430,9 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         market_friction_panel, market_friction_diagnostics,
         robustness_summary, robustness_diagnostics,
         temporal_summary, temporal_diagnostics,
+        network_structure_summary, network_asset_diagnostics,
         realised, market_cap_panel, industry_panel,
     )
-
-@st.cache_data(show_spinner=False)
-def _cached_network_structure_diagnostics(returns):
-    return build_network_structure_diagnostics(
-        returns,
-        window=36,
-        n_neighbors=5,
-        min_observations=24,
-        min_correlation=0.05,
-        fdr_q=0.10,
-    )
-
 
 @st.cache_data(show_spinner="Running filing-revision research...")
 def _cached_revision_research(
@@ -515,12 +509,9 @@ def _cached_revision_research(
     market_friction_panel, market_friction_diagnostics,
     robustness_summary, robustness_diagnostics,
     temporal_summary, temporal_diagnostics,
+    network_structure_summary, network_asset_diagnostics,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
-
-network_structure_summary, network_asset_diagnostics = (
-    _cached_network_structure_diagnostics(returns)
-)
 
 # The revision study is cached independently from the main factor pipeline
 # so changing dashboard tabs or display controls does not rerun its nested models.
