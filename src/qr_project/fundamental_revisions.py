@@ -22,10 +22,10 @@ REVISION_FIELDS = (
 )
 
 
-def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
-    """Return one event per non-initial vintage, with changes vs prior vintage."""
+def _vintage_comparisons(filings: pd.DataFrame) -> pd.DataFrame:
+    """Return every adjacent same-period vintage comparison, including zeros."""
     clean = validate_filings(filings)
-    events: list[dict] = []
+    comparisons: list[dict] = []
     for (asset, period_end), group in clean.groupby(
         ["asset", "fiscal_period_end"], sort=False
     ):
@@ -44,92 +44,73 @@ def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
                     if pd.notna(previous.operating_income) and previous_assets > 0
                     else np.nan
                 )
-                roa_change = (
-                    current_roa - previous_roa
-                    if np.isfinite(current_roa) and np.isfinite(previous_roa)
-                    else np.nan
+                roa_comparable = (
+                    np.isfinite(current_roa) and np.isfinite(previous_roa)
                 )
+                roa_change = (
+                    current_roa - previous_roa if roa_comparable else np.nan
+                )
+
                 current_book = row.book_equity
                 previous_book = previous.book_equity
-                book_change = np.nan
-                if (
+                book_comparable = (
                     pd.notna(current_book)
                     and pd.notna(previous_book)
-                    and float(previous_book) > 0
                     and float(current_book) > 0
-                ):
-                    book_change = float(current_book) / float(previous_book) - 1.0
-                changed = any(
-                    np.isfinite(value) and abs(value) > 1e-12
-                    for value in (roa_change, book_change)
+                    and float(previous_book) > 0
                 )
-                if changed:
-                    current_form = getattr(row, "form", None)
-                    events.append({
-                        "asset": asset,
-                        "fiscal_period_end": period_end,
-                        "available_date": row.available_date,
-                        "previous_available_date": previous.available_date,
-                        "roa_before": previous_roa,
-                        "roa_after": current_roa,
-                        "book_equity_before": previous.book_equity,
-                        "book_equity_after": current_book,
-                        "roa_revision": roa_change,
-                        "book_equity_revision": book_change,
-                        "previous_form": getattr(previous, "form", None),
-                        "form": current_form,
-                        "previous_accession": getattr(previous, "accession", None),
-                        "accession": getattr(row, "accession", None),
-                        "is_amendment_form": (
-                            str(current_form).upper().endswith("/A")
-                            if pd.notna(current_form) else False
-                        ),
-                    })
+                book_change = (
+                    float(current_book) / float(previous_book) - 1.0
+                    if book_comparable else np.nan
+                )
+                changed = (
+                    (roa_comparable and abs(roa_change) > 1e-12)
+                    or (book_comparable and abs(book_change) > 1e-12)
+                )
+                current_form = getattr(row, "form", None)
+                comparisons.append({
+                    "asset": asset,
+                    "fiscal_period_end": period_end,
+                    "available_date": row.available_date,
+                    "previous_available_date": previous.available_date,
+                    "roa_before": previous_roa,
+                    "roa_after": current_roa,
+                    "book_equity_before": previous_book,
+                    "book_equity_after": current_book,
+                    "roa_revision": roa_change,
+                    "book_equity_revision": book_change,
+                    "roa_comparable": bool(roa_comparable),
+                    "book_equity_comparable": bool(book_comparable),
+                    "is_changed_event": bool(changed),
+                    "previous_form": getattr(previous, "form", None),
+                    "form": current_form,
+                    "previous_accession": getattr(previous, "accession", None),
+                    "accession": getattr(row, "accession", None),
+                    "is_amendment_form": (
+                        str(current_form).upper().endswith("/A")
+                        if pd.notna(current_form) else False
+                    ),
+                })
             previous = row
-    return pd.DataFrame(events, columns=[
+    return pd.DataFrame(comparisons, columns=[
         "asset", "fiscal_period_end", "previous_available_date",
         "available_date", "roa_before", "roa_after",
         "book_equity_before", "book_equity_after", "roa_revision",
-        "book_equity_revision", "previous_form", "form",
+        "book_equity_revision", "roa_comparable", "book_equity_comparable",
+        "is_changed_event", "previous_form", "form",
         "previous_accession", "accession", "is_amendment_form",
     ])
+
+
+def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
+    """Return only measurable adjacent vintages with a non-zero tracked change."""
+    comparisons = _vintage_comparisons(filings)
+    return comparisons.loc[comparisons["is_changed_event"]].reset_index(drop=True)
 
 
 def revision_event_ledger(filings: pd.DataFrame) -> pd.DataFrame:
     """Return an auditable ledger of observed changes between adjacent vintages."""
     return _revision_events(validate_filings(filings))
-
-
-def _all_followups_measurable(known_filings: pd.DataFrame) -> bool:
-    """Whether every observed follow-up vintage compares on a tracked concept."""
-    saw_followup = False
-    for _, group in known_filings.groupby("fiscal_period_end", sort=False):
-        vintages = group.sort_values("available_date")
-        previous = None
-        for row in vintages.itertuples(index=False):
-            if previous is not None:
-                current_roa = (
-                    float(row.operating_income) / float(row.total_assets)
-                    if pd.notna(row.operating_income) and float(row.total_assets) > 0
-                    else np.nan
-                )
-                previous_roa = (
-                    float(previous.operating_income) / float(previous.total_assets)
-                    if pd.notna(previous.operating_income) and float(previous.total_assets) > 0
-                    else np.nan
-                )
-                roa_comparable = np.isfinite(current_roa) and np.isfinite(previous_roa)
-                book_comparable = (
-                    pd.notna(row.book_equity)
-                    and pd.notna(previous.book_equity)
-                    and float(row.book_equity) > 0
-                    and float(previous.book_equity) > 0
-                )
-                saw_followup = True
-                if not (roa_comparable or book_comparable):
-                    return False
-            previous = row
-    return saw_followup
 
 
 def build_pit_revision_characteristics(
@@ -159,7 +140,7 @@ def build_pit_revision_characteristics(
         raise ValueError("momentum_events must be positive")
 
     clean = validate_filings(filings)
-    events = _revision_events(clean)
+    comparisons = _vintage_comparisons(clean)
     output = {
         name: pd.DataFrame(np.nan, index=prices.index, columns=prices.columns)
         for name in REVISION_FIELDS
@@ -168,9 +149,9 @@ def build_pit_revision_characteristics(
         asset: group.sort_values("available_date")
         for asset, group in clean.groupby("asset")
     }
-    events_by_asset = {
+    comparisons_by_asset = {
         asset: group.sort_values("available_date")
-        for asset, group in events.groupby("asset")
+        for asset, group in comparisons.groupby("asset")
     }
 
     for date in prices.index:
@@ -188,50 +169,57 @@ def build_pit_revision_characteristics(
                     ).days
                     output["revision_count_lookback"].loc[date, asset] = 0
 
-            asset_events = events_by_asset.get(asset)
-            known_events = (
-                asset_events.loc[asset_events["available_date"] <= date]
-                if asset_events is not None else pd.DataFrame()
+            asset_comparisons = comparisons_by_asset.get(asset)
+            known_comparisons = (
+                asset_comparisons.loc[
+                    asset_comparisons["available_date"] <= date
+                ]
+                if asset_comparisons is not None else pd.DataFrame()
             )
-            if known_events.empty:
-                if known_filings.empty:
-                    continue
-                # Zero means an observed filing history with no measurable
-                # change. If a follow-up vintage exists but tracked concepts
-                # cannot be compared, preserve missingness instead.
-                has_followup = (
-                    known_filings.groupby("fiscal_period_end").size().gt(1).any()
-                )
-                if has_followup and not _all_followups_measurable(known_filings):
-                    output["revision_count_lookback"].loc[date, asset] = np.nan
-                    continue
-                output["roa_revision_momentum"].loc[date, asset] = 0.0
-                output["roa_revision_acceleration"].loc[date, asset] = 0.0
-                output["book_equity_revision_momentum"].loc[date, asset] = 0.0
+            if known_comparisons.empty:
+                if not known_filings.empty:
+                    # No follow-up vintages means no observed change in either
+                    # tracked concept; pre-first-filing history remains missing.
+                    output["roa_revision_momentum"].loc[date, asset] = 0.0
+                    output["roa_revision_acceleration"].loc[date, asset] = 0.0
+                    output["book_equity_revision_momentum"].loc[date, asset] = 0.0
+                    output["revision_count_lookback"].loc[date, asset] = 0
                 continue
 
-            latest_revision_date = known_events["available_date"].max()
-            output["days_since_last_revision"].loc[date, asset] = (
-                date - latest_revision_date
-            ).days
-            recent_events = known_events.loc[
-                known_events["available_date"]
-                >= date - pd.Timedelta(days=lookback_days)
-            ]
-            output["revision_count_lookback"].loc[date, asset] = len(recent_events)
-
-            roa_changes = known_events["roa_revision"].dropna().tail(
-                momentum_events
+            measurable_any = (
+                known_comparisons["roa_comparable"]
+                | known_comparisons["book_equity_comparable"]
             )
+            if measurable_any.any():
+                changed_events = known_comparisons.loc[
+                    known_comparisons["is_changed_event"]
+                ]
+                recent_events = changed_events.loc[
+                    changed_events["available_date"]
+                    >= date - pd.Timedelta(days=lookback_days)
+                ]
+                output["revision_count_lookback"].loc[date, asset] = len(
+                    recent_events
+                )
+                if not changed_events.empty:
+                    latest_revision_date = changed_events["available_date"].max()
+                    output["days_since_last_revision"].loc[date, asset] = (
+                        date - latest_revision_date
+                    ).days
+
+            roa_comparisons = known_comparisons.loc[
+                known_comparisons["roa_comparable"]
+            ]
+            roa_changes = roa_comparisons["roa_revision"].tail(momentum_events)
             if not roa_changes.empty:
                 output["roa_revision_momentum"].loc[date, asset] = float(
                     roa_changes.sum()
                 )
-            # Multiple fiscal-period amendments can be published on the
-            # same date. Aggregate those changes before calculating acceleration
-            # so an arbitrary row order cannot create a false acceleration.
+            # Aggregate simultaneous fiscal-period revisions by publication
+            # date before differencing; unchanged comparable vintages contribute
+            # zero, so acceleration is not based only on non-zero events.
             roa_by_publication = (
-                known_events.groupby("available_date")["roa_revision"]
+                roa_comparisons.groupby("available_date")["roa_revision"]
                 .sum(min_count=1)
                 .dropna()
             )
@@ -240,7 +228,10 @@ def build_pit_revision_characteristics(
                     roa_by_publication.iloc[-1] - roa_by_publication.iloc[-2]
                 )
 
-            book_changes = known_events["book_equity_revision"].dropna().tail(
+            book_comparisons = known_comparisons.loc[
+                known_comparisons["book_equity_comparable"]
+            ]
+            book_changes = book_comparisons["book_equity_revision"].tail(
                 momentum_events
             )
             if not book_changes.empty and (book_changes > -1.0).all():
