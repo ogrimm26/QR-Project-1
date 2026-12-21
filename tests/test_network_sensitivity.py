@@ -46,6 +46,7 @@ def test_network_sensitivity_uses_one_common_sample_for_every_configuration():
     assert {
         "Window", "Neighbours", "Correlation floor", "Mean rank IC",
         "Net CAGR", "Net Sharpe", "Max drawdown", "Mean one-way turnover",
+        "Sample assets",
     }.issubset(summary.columns)
 
 
