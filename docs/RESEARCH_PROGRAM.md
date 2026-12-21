@@ -266,7 +266,7 @@ These are research questions, not assumptions about what the data will show:
 
 ### Phase A extension — Neutralisation and degree-matched placebos
 
-The network module now reports raw peer momentum, a degree-matched placebo peer score, observed-minus-placebo peer momentum, and a cross-sectional residual signal. Directed double-edge swaps preserve every node's in-degree and out-degree; edge weights are permuted across the rewired graph and incoming weights are renormalised. A placebo graph is re-drawn at each formation date using only the estimated historical graph at that date.
+The network module now reports raw peer momentum, a degree-matched placebo peer score, observed-minus-placebo peer momentum, and a cross-sectional residual signal. Directed double-edge swaps preserve every node's in-degree and out-degree; edge weights are permuted across the rewired graph and incoming weights are renormalised. Eight degree-preserving placebo graphs are re-drawn at each formation date using deterministic, distinct seeds; the dashboard reports the median placebo score and its cross-seed standard deviation rather than hiding seed dispersion.
 
 The residual signal is estimated separately at each formation date against own-stock 12–1 momentum, log market capitalisation, and SIC two-digit industry fixed effects when SIC is available. Market capitalisation is reconstructed from contemporaneous unadjusted price and the latest shares-outstanding vintage publicly available by that date. SEC Company Facts SIC metadata and synthetic SIC labels are retained. The current Sharadar adapter does not expose SIC, so Sharadar runs omit industry fixed effects and explicitly report the coverage limitation; no sector label is inferred from its security category.
 
