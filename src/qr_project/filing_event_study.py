@@ -26,7 +26,7 @@ def _event_rows(filings: pd.DataFrame) -> pd.DataFrame:
         .drop_duplicates(["asset", "fiscal_period_end"], keep="first")
         .copy()
     )
-    first["event_type"] = "First publication"
+    first["event_type"] = "First observed vintage"
     first["roa_revision"] = np.nan
     first["book_equity_revision"] = np.nan
     first["is_amendment_form"] = False
@@ -84,7 +84,8 @@ def filing_availability_event_study(
     and exclude the event security itself.
 
     This is a descriptive event-timing study, not a causal announcement test:
-    first publications are not earnings surprises, and overlapping events may
+    first observed vintages are not earnings surprises and may not be the
+    issuer's first-ever filing when provider history is incomplete. Overlapping events may
     share subsequent return windows. Returns are aggregated to one observation
     per security, formation month and event type before inference.
     """
