@@ -203,7 +203,10 @@ def evaluate_momentum_risk_overlays(
     active_dates = base_weights.index[base_weights.sum(axis=1) > 0.0]
     if active_dates.empty:
         raise ValueError("no eligible momentum portfolios are available")
-    sample_start = active_dates[0]
+    first_formation_position = returns.index.get_loc(active_dates[0])
+    if first_formation_position + 1 >= len(returns.index):
+        raise ValueError("no holding-period return follows the first active formation")
+    sample_start = returns.index[first_formation_position + 1]
 
     net_returns = {}
     turnover = {}
@@ -218,7 +221,10 @@ def evaluate_momentum_risk_overlays(
         net = result["net_return"].loc[sample_start:]
         net_returns[label] = net
         turnover[label] = result["turnover"].loc[sample_start:]
-        gross_exposure = base_weights.sum(axis=1).mul(exposure).loc[sample_start:]
+        gross_exposure = (
+            base_weights.sum(axis=1).mul(exposure).shift(1).fillna(0.0)
+            .loc[sample_start:]
+        )
         metrics = _net_metrics(net)
         rows.append({
             "Strategy": label,
@@ -258,11 +264,13 @@ def evaluate_momentum_risk_overlays(
     dispersion = states["cross_sectional_dispersion"]
     past_median = dispersion.expanding(min_periods=24).median().shift(1)
     regime_available = dispersion.notna() & past_median.notna()
-    high_dispersion = (dispersion > past_median).where(regime_available)
+    formation_high_dispersion = (dispersion > past_median).where(regime_available)
+    # Backtest return at t is earned by weights formed at t-1.
+    holding_high_dispersion = formation_high_dispersion.shift(1)
     regime_rows = []
     for regime, mask in (
-        ("High dispersion", high_dispersion.eq(True)),
-        ("Low dispersion", high_dispersion.eq(False)),
+        ("High dispersion", holding_high_dispersion.eq(True)),
+        ("Low dispersion", holding_high_dispersion.eq(False)),
     ):
         sample = baseline_net.reindex(mask.index).where(mask).dropna()
         regime_rows.append({
@@ -273,5 +281,5 @@ def evaluate_momentum_risk_overlays(
     regimes = pd.DataFrame(regime_rows).set_index("Regime")
 
     monthly = pd.DataFrame(net_returns).sort_index()
-    monthly["high_dispersion"] = high_dispersion.reindex(monthly.index)
+    monthly["high_dispersion"] = holding_high_dispersion.reindex(monthly.index)
     return summary, regimes, monthly
