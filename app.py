@@ -40,6 +40,10 @@ from qr_project.fundamental_revisions import (
 )
 from qr_project.revision_study import evaluate_revision_incremental_value
 from qr_project.filing_event_study import filing_availability_event_study
+from qr_project.experiment_manifest import (
+    build_research_manifest,
+    manifest_to_json,
+)
 from qr_project.sec_edgar import fetch_monthly_price_panels, fetch_sec_filings, fetch_daily_dollar_volume
 from qr_project.sharadar import (
     fetch_sharadar_filings, fetch_sharadar_monthly_price_panels,
@@ -509,6 +513,67 @@ def _cached_revision_research(
     filing_event_panel,
 ) = _cached_revision_research(
     prices, filings, standardized, hypothesis_signals["filing_freshness"], realised
+)
+revision_manifest = build_research_manifest(
+    prices,
+    realised,
+    filings,
+    data_source=data_source,
+    run_configuration={
+        "universe_mode": (
+            "synthetic" if data_source == "Synthetic"
+            else "historical S&P 500" if use_sp500_universe
+            else "common-stock sample" if use_common_stock_sample
+            else "explicit ticker list"
+        ),
+        "requested_tickers": [
+            ticker.strip().upper()
+            for ticker in tickers_text.split(",") if ticker.strip()
+        ],
+        "asset_count": int(prices.shape[1]),
+        "years": int(years),
+        "lookback_months": int(lookback),
+        "skip_months": int(skip),
+        "portfolio_quantile": float(quantile),
+        "transaction_cost_bps": float(cost_bps),
+        "random_seed": int(seed),
+        "use_sp500_universe": bool(use_sp500_universe),
+        "use_common_stock_sample": bool(use_common_stock_sample),
+        "broad_universe_size": int(broad_universe_size),
+    },
+    model_configuration={
+        "baseline_features": [
+            "momentum_12_1", "reversal_1m", "low_volatility",
+            "book_to_market", "gross_profitability", "asset_growth",
+            "filing_freshness",
+        ],
+        "revision_augmentation": [
+            "ROA revision momentum", "Book-equity revision momentum",
+            "Revision count (365d)",
+        ],
+        "exploratory_diagnostics": [
+            "ROA revision acceleration", "Days since last revision",
+        ],
+        "model": "Ridge",
+        "ridge_alpha": 10.0,
+        "train_window_months": 60,
+        "minimum_training_months": 24,
+        "target": "one-month forward total return",
+        "event_study_horizons_months": [1, 3, 6],
+        "event_benchmark": "equal-weight peers excluding event security",
+        "multiple_testing": "Benjamini-Hochberg for diagnostic and event-study families",
+    },
+    result_summary={
+        "nested_model": revision_model_summary.to_dict(orient="index"),
+        "revision_feature_diagnostics": revision_feature_summary.to_dict(
+            orient="index"
+        ),
+        "incremental_rank_ic_hac": revision_monthly_diagnostics.attrs.get(
+            "incremental_rank_ic_hac", {}
+        ),
+        "vintage_coverage": revision_coverage.to_dict(),
+        "filing_event_study": filing_event_summary.to_dict(orient="index"),
+    },
 )
 
 network_ablation_predictions, network_ablation_summary = walk_forward_network_ablation(
