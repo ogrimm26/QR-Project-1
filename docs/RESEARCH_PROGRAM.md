@@ -442,7 +442,7 @@ real-data results are interpreted. Synthetic revision histories validate
 software timing and model plumbing only; they do not establish market alpha.
 
 
-**Filing-availability event study.** The dashboard now maps first publications
+**Filing-availability event study.** The dashboard now maps first observed vintages
 and observed changed-vintage events to the first month-end strictly after the
 conservative public-availability date. It measures 1-, 3- and 6-month returns
 against an equal-weight peer benchmark excluding the event security. Multiple
@@ -450,9 +450,9 @@ filings for the same security, formation month and event type share one
 asset-month return observation while retaining the number of underlying
 filings. The 3- and 6-month windows overlap, so HAC lags are at least horizon
 minus one; p-values across event type and horizon are adjusted as one BH family.
-This is a descriptive timing study, not a causal announcement test. First
-publications are not analyst-consensus earnings surprises, and overlapping
-events may share return windows. The event study deliberately discards the
+This is a descriptive timing study, not a causal announcement test. First observed vintages are not analyst-consensus earnings surprises and may
+not be the issuer's first-ever filing when provider history is incomplete.
+Overlapping events may share return windows. The event study deliberately discards the
 partial month between filing availability and the next month-end rather than
 assuming the filing was public before that month's close. The SEC adapter also
 retains the accession-level acceptance timestamp from the submissions endpoint
