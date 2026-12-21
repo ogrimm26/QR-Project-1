@@ -105,3 +105,21 @@ def test_manifest_rejects_naive_creation_timestamp_and_mismatched_axes():
             run_configuration={},
             model_configuration={},
         )
+
+
+
+def test_manifest_serialization_converts_nonfinite_results_to_json_null():
+    prices, forward, filings = _inputs()
+    manifest = build_research_manifest(
+        prices,
+        forward,
+        filings,
+        data_source="Synthetic",
+        run_configuration={},
+        model_configuration={},
+        result_summary={"incremental_oos_r2": float("nan")},
+    )
+
+    decoded = json.loads(manifest_to_json(manifest))
+
+    assert decoded["result_summary"]["incremental_oos_r2"] is None
