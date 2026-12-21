@@ -123,3 +123,4 @@ def test_manifest_serialization_converts_nonfinite_results_to_json_null():
     decoded = json.loads(manifest_to_json(manifest))
 
     assert decoded["result_summary"]["incremental_oos_r2"] is None
+    assert json.loads(manifest_to_json({"timestamp": pd.NaT}))["timestamp"] is None
