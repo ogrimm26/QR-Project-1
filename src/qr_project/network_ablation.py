@@ -40,10 +40,10 @@ def walk_forward_network_ablation(
     quantile: float = 0.20,
     cost_bps: float = 10.0,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Compare baseline and four network variants on exactly the same sample.
+    """Compare baseline and six network variants on exactly the same sample.
 
     The common universe is the intersection of complete observations across
-    every baseline feature, all four network features, and the target. This
+    every baseline feature, all five candidate network features, and the target. This
     prevents a feature variant from gaining/losing observations because of
     missingness. Each model is still fitted strictly on prior formation dates.
     The target is already forward-labelled at its formation date, so portfolio
