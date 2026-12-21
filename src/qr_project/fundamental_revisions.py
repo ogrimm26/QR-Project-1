@@ -100,8 +100,9 @@ def revision_event_ledger(filings: pd.DataFrame) -> pd.DataFrame:
     return _revision_events(validate_filings(filings))
 
 
-def _has_measurable_followup(known_filings: pd.DataFrame) -> bool:
-    """Whether any subsequent vintage can be compared on a tracked concept."""
+def _all_followups_measurable(known_filings: pd.DataFrame) -> bool:
+    """Whether every observed follow-up vintage compares on a tracked concept."""
+    saw_followup = False
     for _, group in known_filings.groupby("fiscal_period_end", sort=False):
         vintages = group.sort_values("available_date")
         previous = None
@@ -124,10 +125,11 @@ def _has_measurable_followup(known_filings: pd.DataFrame) -> bool:
                     and float(row.book_equity) > 0
                     and float(previous.book_equity) > 0
                 )
-                if roa_comparable or book_comparable:
-                    return True
+                saw_followup = True
+                if not (roa_comparable or book_comparable):
+                    return False
             previous = row
-    return False
+    return saw_followup
 
 
 def build_pit_revision_characteristics(
@@ -200,7 +202,7 @@ def build_pit_revision_characteristics(
                 has_followup = (
                     known_filings.groupby("fiscal_period_end").size().gt(1).any()
                 )
-                if has_followup and not _has_measurable_followup(known_filings):
+                if has_followup and not _all_followups_measurable(known_filings):
                     output["revision_count_lookback"].loc[date, asset] = np.nan
                     continue
                 output["roa_revision_momentum"].loc[date, asset] = 0.0
