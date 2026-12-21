@@ -96,9 +96,9 @@ def build_research_manifest(
         "data_source": data_source,
         "data_availability_policy": (
             "Fiscal period end is valid time; SEC acceptance timestamps are retained "
-            "when available, and available_date is the conservative public-time proxy. "
-            "The SEC adapter applies a one-calendar-day lag after filingDate. "
-            "Event study forms portfolios only at the first monthly formation date "
+            "when available. SEC and Sharadar available_date values apply a "
+            "one-calendar-day conservative lag after filingDate. Event study "
+            "forms portfolios only at the first monthly formation date "
             "strictly after available_date."
         ),
         "input_snapshot": snapshot,
