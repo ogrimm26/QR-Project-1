@@ -269,3 +269,48 @@ def test_long_short_backtest_rejects_infinite_held_return():
 
     with pytest.raises(ValueError, match="missing return for held asset LONG"):
         backtest_long_short(returns, weights)
+
+
+def test_forward_aligned_long_short_uses_same_date_weights_and_forward_labels():
+    from qr_project.backtest import backtest_forward_aligned_long_short
+
+    dates = pd.date_range("2022-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame(
+        [[1.0, -1.0], [-1.0, 1.0]],
+        index=dates,
+        columns=["A", "B"],
+    )
+    forward = pd.DataFrame(
+        [[0.10, -0.05], [0.02, -0.01]],
+        index=dates,
+        columns=weights.columns,
+    )
+
+    result = backtest_forward_aligned_long_short(forward, weights, cost_bps=10.0)
+
+    assert result.loc[dates[0], "gross_return"] == pytest.approx(0.15)
+    assert result.loc[dates[0], "turnover"] == pytest.approx(1.0)
+    assert result.loc[dates[0], "cost"] == pytest.approx(0.001)
+    assert result.loc[dates[0], "net_return"] == pytest.approx(0.149)
+    assert result.loc[dates[0], "gross_exposure"] == pytest.approx(2.0)
+    assert result.loc[dates[0], "net_exposure"] == pytest.approx(0.0)
+    assert result.loc[dates[1], "gross_return"] == pytest.approx(-0.03)
+
+
+def test_forward_aligned_long_short_rejects_missing_return_on_current_holding():
+    from qr_project.backtest import backtest_forward_aligned_long_short
+
+    dates = pd.date_range("2022-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame(
+        [[1.0, -1.0], [0.0, 0.0]],
+        index=dates,
+        columns=["A", "B"],
+    )
+    forward = pd.DataFrame(
+        [[0.10, float("nan")], [0.0, 0.0]],
+        index=dates,
+        columns=weights.columns,
+    )
+
+    with pytest.raises(ValueError, match="missing forward return for held asset B"):
+        backtest_forward_aligned_long_short(forward, weights)
