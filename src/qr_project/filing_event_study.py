@@ -132,6 +132,8 @@ def filing_availability_event_study(
             "event_type": event.event_type,
             "first_available_date": event.available_date,
             "last_available_date": event.available_date,
+            "first_accepted_at": event.accepted_at,
+            "last_accepted_at": event.accepted_at,
             "fiscal_periods": 1,
             "roa_revision": event.roa_revision,
             "book_equity_revision": event.book_equity_revision,
@@ -183,7 +185,8 @@ def filing_availability_event_study(
     aggregation = {
         "first_available_date": "min",
         "last_available_date": "max",
-        "accepted_at": "min",
+        "first_accepted_at": "min",
+        "last_accepted_at": "max",
         "fiscal_periods": "sum",
         "roa_revision": "mean",
         "book_equity_revision": "mean",
@@ -196,7 +199,6 @@ def filing_availability_event_study(
         raw_panel.groupby(["asset", "formation_date", "event_type"], as_index=False)
         .agg(aggregation)
         .rename(columns={
-            "accepted_at": "first_accepted_at",
             "roa_revision": "mean_roa_revision",
             "book_equity_revision": "mean_book_equity_revision",
         })
