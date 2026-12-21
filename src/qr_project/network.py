@@ -500,7 +500,11 @@ def build_network_characteristics(
     industry_labels: pd.DataFrame | None = None,
     placebo_repeats: int = 10,
     random_state: int = 7,
-) -> dict[str, pd.DataFrame]:
+    return_diagnostics: bool = False,
+) -> (
+    dict[str, pd.DataFrame]
+    | tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]
+):
     """Build point-in-time peer momentum and network in-strength panels.
 
     At formation row t, the graph uses source returns through t-2 and target
@@ -533,6 +537,10 @@ def build_network_characteristics(
     symmetric_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     placebo_peer_momentum = pd.DataFrame(np.nan, index=returns.index, columns=assets)
     in_strength = pd.DataFrame(np.nan, index=returns.index, columns=assets)
+    structure_rows = []
+    structure_asset_rows = []
+    previous_edges = None
+    previous_incoming = None
     demeaned = returns.sub(returns.mean(axis=1), axis=0)
 
     for current in range(min_observations + 1, len(returns)):
@@ -581,6 +589,63 @@ def build_network_characteristics(
             ).median(axis=1)
         in_strength.loc[date] = strength
 
+        matrix = weights.to_numpy(dtype=float)
+        edge_mask = matrix > 0.0
+        edge_indices = np.argwhere(edge_mask)
+        current_edges = {
+            (int(source), int(target)) for source, target in edge_indices
+        }
+        incoming = {
+            target: set(np.flatnonzero(edge_mask[:, target]).tolist())
+            for target in range(len(assets))
+        }
+        in_degree = edge_mask.sum(axis=0).astype(int)
+        out_degree = edge_mask.sum(axis=1).astype(int)
+        concentration = np.square(matrix).sum(axis=0)
+        effective = np.divide(
+            1.0, concentration,
+            out=np.full(len(assets), np.nan, dtype=float),
+            where=concentration > 0.0,
+        )
+        incoming_jaccard = np.full(len(assets), np.nan, dtype=float)
+        if previous_incoming is not None:
+            for target in range(len(assets)):
+                prior = previous_incoming[target]
+                current_set = incoming[target]
+                union = prior | current_set
+                if union:
+                    incoming_jaccard[target] = len(prior & current_set) / len(union)
+        edge_jaccard = np.nan
+        if previous_edges is not None:
+            union = previous_edges | current_edges
+            if union:
+                edge_jaccard = len(previous_edges & current_edges) / len(union)
+        edge_count = len(current_edges)
+        structure_asset_rows.append((
+            date,
+            pd.DataFrame({
+                "in_degree": in_degree,
+                "out_degree": out_degree,
+                "in_strength": strength.reindex(assets).to_numpy(dtype=float),
+                "effective_neighbours": effective,
+                "incoming_edge_jaccard": incoming_jaccard,
+            }, index=assets),
+        ))
+        structure_rows.append({
+            "date": date,
+            "edge_count": edge_count,
+            "edge_density": edge_count / max(len(assets) * (len(assets) - 1), 1),
+            "mean_in_degree": float(in_degree.mean()),
+            "mean_out_degree": float(out_degree.mean()),
+            "mean_in_strength": float(strength.mean()),
+            "mean_effective_neighbours": float(np.nanmean(effective)) if np.isfinite(effective).any() else np.nan,
+            "edge_jaccard": edge_jaccard,
+            "edge_turnover": 1.0 - edge_jaccard if np.isfinite(edge_jaccard) else np.nan,
+            "mean_incoming_edge_jaccard": float(np.nanmean(incoming_jaccard)) if np.isfinite(incoming_jaccard).any() else np.nan,
+        })
+        previous_edges = current_edges
+        previous_incoming = incoming
+
     excess_peer_momentum = peer_momentum - placebo_peer_momentum
     neutral_peer_momentum = neutralize_cross_sectional_signal(
         excess_peer_momentum,
@@ -588,7 +653,7 @@ def build_network_characteristics(
         market_cap,
         industry_labels,
     )
-    return {
+    features = {
         "peer_momentum": peer_momentum,
         "peer_momentum_symmetric": symmetric_peer_momentum,
         "network_in_strength": in_strength,
@@ -596,3 +661,34 @@ def build_network_characteristics(
         "peer_momentum_excess": excess_peer_momentum,
         "peer_momentum_neutralized": neutral_peer_momentum,
     }
+    if not return_diagnostics:
+        return features
+
+    summary_columns = [
+        "edge_count", "edge_density", "mean_in_degree", "mean_out_degree",
+        "mean_in_strength", "mean_effective_neighbours", "edge_jaccard",
+        "edge_turnover", "mean_incoming_edge_jaccard",
+    ]
+    asset_columns = [
+        "in_degree", "out_degree", "in_strength", "effective_neighbours",
+        "incoming_edge_jaccard",
+    ]
+    summary = (
+        pd.DataFrame(structure_rows).set_index("date")
+        if structure_rows else pd.DataFrame(
+            columns=summary_columns,
+            index=pd.DatetimeIndex([], name="date"),
+        )
+    )
+    asset_diagnostics = (
+        pd.concat(
+            [frame for _, frame in structure_asset_rows],
+            keys=[date for date, _ in structure_asset_rows],
+            names=["date", "asset"],
+        )
+        if structure_asset_rows else pd.DataFrame(
+            columns=asset_columns,
+            index=pd.MultiIndex.from_arrays([[], []], names=["date", "asset"]),
+        )
+    )
+    return features, summary, asset_diagnostics
