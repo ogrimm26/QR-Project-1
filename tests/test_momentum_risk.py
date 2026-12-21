@@ -80,9 +80,8 @@ def test_risk_overlays_share_dates_and_report_dispersion_regimes():
     }.issubset(summary.columns)
     assert set(regimes.index) == {"High dispersion", "Low dispersion"}
     assert (regimes["Months"] > 0).all()
-    assert monthly.index.equals(returns.index[returns.index.get_loc(
-        returns.index[returns.index.get_loc(returns.index[24]) + 1]
-    ):]) or monthly.index.isin(returns.index).all()
+    assert monthly.index.isin(returns.index).all()
+    assert monthly.index[0] > returns.index[0]
     assert monthly["high_dispersion"].notna().any()
     assert summary.loc["Static momentum", "Mean gross exposure"] == pytest.approx(1.0)
     assert summary.loc["Market Inverse Volatility", "Mean gross exposure"] < 1.0
