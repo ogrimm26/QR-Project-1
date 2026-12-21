@@ -435,8 +435,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
 # The revision study is a separate, matched-sample nested experiment. The
-# baseline is deliberately restricted to six established price/accounting
-# characteristics; revision variables are added without changing the target,
+# baseline controls for six established price/accounting characteristics plus
+# filing freshness; only revision variables are added to the augmented model.
 # training window, regularisation, or asset-date evaluation sample.
 revision_raw = build_pit_revision_characteristics(prices, filings)
 revision_eligibility = standardized["momentum_12_1"].notna()
