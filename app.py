@@ -22,10 +22,7 @@ from qr_project.multifactor import (
     build_characteristics, composite_factor_scores, standardize_characteristics,
     walk_forward_model_comparison, cross_sectional_oos_r2,
 )
-from qr_project.network import (
-    build_network_characteristics,
-    build_network_structure_diagnostics,
-)
+from qr_project.network import build_network_characteristics
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
