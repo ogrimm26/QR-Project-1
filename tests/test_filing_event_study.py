@@ -57,7 +57,7 @@ def test_filing_events_are_mapped_to_first_strictly_later_month_end():
         - forward.loc[pd.Timestamp("2020-04-30"), ["B", "C"]].mean()
     )
     assert "First publication" in summary.index
-    assert ("2020-02-29", "First publication") not in monthly.index
+    assert (pd.Timestamp("2020-02-29"), "First publication") in monthly.index
 
 
 def test_month_end_availability_is_not_assumed_available_at_that_close():
@@ -74,7 +74,6 @@ def test_filing_event_outcome_uses_only_returns_after_publication_formation():
     prices, forward, filings = _fixture()
     altered = forward.copy()
     altered.loc[pd.Timestamp("2020-01-31"), "A"] = -0.95
-    altered.loc[pd.Timestamp("2020-02-29"), "A"] = -0.90
 
     original = filing_availability_event_study(prices, forward, filings)[2]
     changed = filing_availability_event_study(prices, altered, filings)[2]
