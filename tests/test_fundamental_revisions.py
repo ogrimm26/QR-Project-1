@@ -5,6 +5,7 @@ import pytest
 from qr_project.fundamental_revisions import (
     build_pit_revision_characteristics,
     revision_coverage_summary,
+    revision_event_ledger,
     standardize_revision_characteristics,
 )
 
@@ -195,6 +196,12 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
     assert by_form.loc["10-Q/A", "followup_vintages"] == 1
     assert by_form.loc["10-Q/A", "observed_changed_events"] == 1
     assert by_form.loc["10-Q/A", "amended_form_changed_events"] == 1
+    ledger = revision_event_ledger(filings)
+    assert len(ledger) == 1
+    assert ledger.loc[0, "form"] == "10-Q/A"
+    assert ledger.loc[0, "is_amendment_form"]
+    assert ledger.loc[0, "previous_accession"] is None
+    assert ledger.loc[0, "roa_revision"] == pytest.approx(0.02)
     assert summary["observed_change_rate_per_followup_vintage"] == 1.0
 
 
