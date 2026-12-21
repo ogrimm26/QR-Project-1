@@ -223,6 +223,26 @@ def test_revision_coverage_reports_vintage_depth_without_claiming_complete_resta
 
 
 
+def test_revision_coverage_reports_unmeasurable_followup_vintages():
+    original = _filing("2020-02-15", roa_income=np.nan, book_equity=np.nan)
+    revised = _filing(
+        "2020-04-15", roa_income=np.nan, book_equity=np.nan, revision=1
+    )
+
+    summary, by_asset, _ = revision_coverage_summary(
+        pd.DataFrame([original, revised])
+    )
+
+    assert summary["followup_vintages"] == 1
+    assert summary["measurable_followup_vintages"] == 0
+    assert summary["unmeasurable_followup_vintages"] == 1
+    assert summary["share_measurable_followup_vintages"] == 0
+    assert pd.isna(
+        summary["observed_change_rate_per_measurable_followup_vintage"]
+    )
+    assert by_asset.loc[0, "unmeasurable_followup_vintages"] == 1
+
+
 def test_revision_standardization_keeps_flat_observed_cross_sections_as_zero():
     dates = pd.date_range("2020-01-31", periods=2, freq="ME")
     panel = pd.DataFrame(
