@@ -59,13 +59,18 @@ def _revision_events(filings: pd.DataFrame) -> pd.DataFrame:
                     and float(current_book) > 0
                 ):
                     book_change = float(current_book) / float(previous_book) - 1.0
-                events.append({
-                    "asset": asset,
-                    "fiscal_period_end": period_end,
-                    "available_date": row.available_date,
-                    "roa_revision": roa_change,
-                    "book_equity_revision": book_change,
-                })
+                changed = any(
+                    np.isfinite(value) and abs(value) > 1e-12
+                    for value in (roa_change, book_change)
+                )
+                if changed:
+                    events.append({
+                        "asset": asset,
+                        "fiscal_period_end": period_end,
+                        "available_date": row.available_date,
+                        "roa_revision": roa_change,
+                        "book_equity_revision": book_change,
+                    })
             previous = row
     return pd.DataFrame(events, columns=[
         "asset", "fiscal_period_end", "available_date",
