@@ -124,3 +124,59 @@ def test_quantile_portfolios_treat_infinities_as_missing():
     assert result.loc[dates[0], "Q1"] == pytest.approx(0.015)
     assert result.loc[dates[0], "Q2"] == pytest.approx(0.035)
     assert result.loc[dates[0], "Long-Short"] == pytest.approx(0.02)
+
+
+def test_hac_mean_test_uses_calendar_span_for_sparse_monthly_bandwidth():
+    dates = pd.date_range("2015-01-31", periods=120, freq="ME")
+    values = pd.Series(
+        np.sin(np.arange(120) / 7.0) + 0.15,
+        index=dates,
+    )
+    sparse = values.drop(index=dates[::3])
+
+    result = hac_mean_test(sparse)
+
+    expected_lags = int(4 * (120 / 100) ** (2 / 9))
+    assert result["observations"] == len(sparse)
+    assert result["hac_lags"] == expected_lags
+    assert np.isfinite(result["hac_std_error"])
+    assert np.isfinite(result["p_value"])
+
+
+def test_hac_mean_test_does_not_compress_missing_calendar_months():
+    dates = pd.date_range("2015-01-31", periods=48, freq="ME")
+    values = pd.Series(
+        np.cos(np.arange(48) / 4.0) + 0.2,
+        index=dates,
+    )
+    sparse = values.drop(index=dates[[4, 5, 17, 18, 19, 34]])
+
+    calendar_aware = hac_mean_test(sparse, max_lags=3)
+    compressed = hac_mean_test(pd.Series(sparse.to_numpy()), max_lags=3)
+
+    assert calendar_aware["hac_std_error"] != pytest.approx(
+        compressed["hac_std_error"]
+    )
+    assert calendar_aware["observations"] == compressed["observations"]
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        pd.DatetimeIndex(["2020-01-31", "2020-02-29", "2020-02-15", "2020-04-30", "2020-05-31"]),
+        pd.DatetimeIndex(["2020-01-31", "2020-02-29", "2020-02-29", "2020-04-30", "2020-05-31"]),
+    ],
+)
+def test_hac_mean_test_rejects_unordered_or_duplicate_months(dates):
+    values = pd.Series(np.arange(5, dtype=float), index=dates)
+
+    with pytest.raises(ValueError, match="strictly increasing by month"):
+        hac_mean_test(values)
+
+
+def test_hac_mean_test_validates_lags_against_calendar_span():
+    dates = pd.date_range("2020-01-31", periods=24, freq="ME")
+    sparse = pd.Series(np.arange(6, dtype=float), index=dates[[0, 4, 8, 12, 16, 23]])
+
+    with pytest.raises(ValueError, match="calendar span"):
+        hac_mean_test(sparse, max_lags=24)

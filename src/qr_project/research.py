@@ -2,7 +2,7 @@
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from scipy.stats import spearmanr, t as student_t
 import statsmodels.api as sm
 
 
@@ -66,24 +66,81 @@ def quantile_portfolio_returns(
     return output
 
 
+def _monthly_periods(index: pd.Index) -> np.ndarray:
+    """Return calendar-month ordinals for a valid, ordered monthly index."""
+    periods = index.to_period("M").asi8.astype(int)
+    if np.any(np.diff(periods) <= 0):
+        raise ValueError("DatetimeIndex must be strictly increasing by month")
+    return periods
+
+
 def hac_mean_test(series: pd.Series, max_lags: int | None = None) -> pd.Series:
-    """Test whether the series mean differs from zero using Newey-West HAC SEs."""
+    """Test a mean with Newey-West HAC errors, preserving gaps in monthly dates.
+
+    For a DatetimeIndex, lag pairs are matched by calendar-month distance.
+    Missing months are not compressed into adjacent observations, and the
+    automatic bandwidth is based on the full calendar span rather than the
+    number of non-missing observations. Non-datetime indexes retain the
+    conventional equally-spaced statsmodels implementation.
+    """
     clean = series.replace([np.inf, -np.inf], np.nan).dropna().astype(float)
     if len(clean) < 5:
         raise ValueError("at least five observations are required")
+
+    if not isinstance(clean.index, pd.DatetimeIndex):
+        if max_lags is None:
+            max_lags = max(1, int(4 * (len(clean) / 100) ** (2 / 9)))
+        if max_lags < 0 or max_lags >= len(clean):
+            raise ValueError("max_lags must be non-negative and smaller than sample size")
+        model = sm.OLS(clean.to_numpy(), np.ones((len(clean), 1))).fit(
+            cov_type="HAC", cov_kwds={"maxlags": max_lags}
+        )
+        return pd.Series({
+            "mean": float(model.params[0]),
+            "hac_std_error": float(model.bse[0]),
+            "t_stat": float(model.tvalues[0]),
+            "p_value": float(model.pvalues[0]),
+            "observations": int(model.nobs),
+            "hac_lags": int(max_lags),
+        })
+
+    periods = _monthly_periods(clean.index)
+    calendar_span = int(periods[-1] - periods[0] + 1)
     if max_lags is None:
-        max_lags = max(1, int(4 * (len(clean) / 100) ** (2 / 9)))
-    if max_lags < 0 or max_lags >= len(clean):
-        raise ValueError("max_lags must be non-negative and smaller than sample size")
-    model = sm.OLS(clean.to_numpy(), np.ones((len(clean), 1))).fit(
-        cov_type="HAC", cov_kwds={"maxlags": max_lags}
+        max_lags = max(1, int(4 * (calendar_span / 100) ** (2 / 9)))
+        max_lags = min(max_lags, calendar_span - 1)
+    if max_lags < 0 or max_lags >= calendar_span:
+        raise ValueError("max_lags must be non-negative and smaller than calendar span")
+
+    values = clean.to_numpy(dtype=float)
+    mean = float(values.mean())
+    residual = values - mean
+    long_run_sum = float(residual @ residual)
+    period_to_position = {period: position for position, period in enumerate(periods)}
+    for lag in range(1, max_lags + 1):
+        pairs = [
+            (position, period_to_position[period + lag])
+            for position, period in enumerate(periods)
+            if period + lag in period_to_position
+        ]
+        if not pairs:
+            continue
+        left, right = np.asarray(pairs, dtype=int).T
+        weight = 1.0 - lag / (max_lags + 1.0)
+        long_run_sum += 2.0 * weight * float(residual[left] @ residual[right])
+
+    standard_error = float(np.sqrt(max(long_run_sum, 0.0) / len(values) ** 2))
+    t_stat = mean / standard_error if standard_error > 0.0 else np.nan
+    p_value = (
+        float(2.0 * student_t.sf(abs(t_stat), df=len(values) - 1))
+        if np.isfinite(t_stat) else np.nan
     )
     return pd.Series({
-        "mean": float(model.params[0]),
-        "hac_std_error": float(model.bse[0]),
-        "t_stat": float(model.tvalues[0]),
-        "p_value": float(model.pvalues[0]),
-        "observations": int(model.nobs),
+        "mean": mean,
+        "hac_std_error": standard_error,
+        "t_stat": float(t_stat),
+        "p_value": p_value,
+        "observations": len(values),
         "hac_lags": int(max_lags),
     })
 
