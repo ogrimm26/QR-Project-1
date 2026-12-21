@@ -4,6 +4,7 @@ import pytest
 
 from qr_project.network import (
     build_network_characteristics,
+    build_network_structure_diagnostics,
     degree_matched_random_weights,
     neutralize_cross_sectional_signal,
     estimate_lead_lag_network,
@@ -144,6 +145,67 @@ def test_network_characteristics_reject_misaligned_panels():
 
     with pytest.raises(ValueError, match="identical asset columns"):
         build_network_characteristics(returns, momentum)
+
+
+def test_network_structure_diagnostics_report_topology_and_edge_stability():
+    rng = np.random.default_rng(61)
+    dates = pd.date_range("2015-01-31", periods=60, freq="ME")
+    assets = [f"A{i}" for i in range(12)]
+    returns = pd.DataFrame(
+        rng.normal(scale=0.04, size=(60, 12)), index=dates, columns=assets
+    )
+
+    summary, asset_panel = build_network_structure_diagnostics(
+        returns, window=24, n_neighbors=3, min_observations=12,
+        min_correlation=0.0,
+    )
+
+    assert summary.index.equals(dates[13:])
+    assert asset_panel.index.names == ["date", "asset"]
+    assert len(asset_panel) == len(summary) * len(assets)
+    assert {
+        "edge_count", "edge_density", "mean_in_degree", "mean_out_degree",
+        "mean_in_strength", "mean_effective_neighbours", "edge_jaccard",
+        "edge_turnover",
+    }.issubset(summary.columns)
+    assert {
+        "in_degree", "out_degree", "in_strength", "effective_neighbours",
+        "incoming_edge_jaccard",
+    }.issubset(asset_panel.columns)
+    assert summary["edge_density"].between(0.0, 1.0).all()
+    finite_effective = asset_panel["effective_neighbours"].dropna()
+    assert (finite_effective >= 1.0).all()
+    assert summary["edge_jaccard"].dropna().between(0.0, 1.0).all()
+
+
+def test_network_structure_diagnostics_are_point_in_time():
+    rng = np.random.default_rng(67)
+    dates = pd.date_range("2015-01-31", periods=60, freq="ME")
+    assets = [f"A{i}" for i in range(12)]
+    returns = pd.DataFrame(
+        rng.normal(size=(60, 12)), index=dates, columns=assets
+    )
+    options = {
+        "window": 24, "n_neighbors": 3,
+        "min_observations": 12, "min_correlation": 0.0,
+    }
+    base_summary, base_assets = build_network_structure_diagnostics(
+        returns, **options
+    )
+    changed = returns.copy()
+    changed.loc[dates[40]:] = rng.normal(
+        scale=0.2, size=changed.loc[dates[40]:].shape
+    )
+    new_summary, new_assets = build_network_structure_diagnostics(
+        changed, **options
+    )
+
+    pd.testing.assert_series_equal(
+        base_summary.loc[dates[40]], new_summary.loc[dates[40]]
+    )
+    pd.testing.assert_frame_equal(
+        base_assets.loc[dates[40]], new_assets.loc[dates[40]]
+    )
 
 
 def test_network_rejects_invalid_false_discovery_rate():
