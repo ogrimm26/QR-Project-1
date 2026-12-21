@@ -360,3 +360,70 @@ Forecasts are made before the target month's forward returns are observed. Missi
 H02 has a dedicated study of the negative latest-completed-month return, measured from month-end t−1 to t and evaluated against t to t+1. The main-suite rank IC uses the raw return signal rather than a clipped z-score. The deep-dive page adds dependence-aware inference, winsorisation and a one-month-stale signal diagnostic, point-in-time size/industry neutralisation, dollar-volume terciles, a daily-price split between the earlier formation-month return and its final five trading sessions, and an optional closing-midquote comparison to diagnose transaction-price bounce. It reports turnover and proportional costs for a dollar-neutral loser-minus-winner portfolio.
 
 The final-five-session comparison is a microstructure warning diagnostic, not a bid–ask-bounce identification test. Quote midpoints, trade direction, or intraday data are needed to identify bid–ask bounce directly. The primary H02 test remains the sole confirmatory statistic within the deep-dive page; sensitivity variants are not separate discoveries. Family-level inference continues to use the BH-adjusted H02 q-value from the predeclared H01–H15 family. Synthetic calibration is software validation only.
+
+
+
+### Phase K — Point-in-time filing revisions and incremental value
+
+The revision engine treats a later observation for the same issuer and fiscal
+period as a candidate vintage, not automatically as a revision event. It
+compares adjacent vintages on two tracked concepts: operating income divided by
+total assets (ROA) and positive book equity. An event is counted only when at
+least one comparable tracked measure changes. An identical comparative
+re-publication refreshes filing age but is not a changed-vintage event. If a
+follow-up vintage exists but neither tracked concept can be compared, the
+revision signal remains missing rather than being set to zero.
+
+The feature layer separates:
+
+- **ROA revision momentum:** sum of the latest four non-missing same-period
+  vintage-to-vintage ROA changes.
+- **ROA revision acceleration:** latest observed ROA revision change less the
+  preceding change. It remains missing until two comparable ROA changes exist.
+- **Book-equity revision momentum:** sum of log changes in positive book equity,
+  equivalent to compounding the eligible percentage revisions.
+- **Revision count:** count of observed changed-vintage events over a
+  configurable availability-date lookback.
+- **Filing age and revision age:** days since the latest available filing and
+  latest observed changed vintage, kept distinct.
+
+After the first known filing, a zero revision-momentum value means no observed
+change in the tracked concept. Before the first known filing, the value remains
+missing. Flat cross-sectional revision panels are standardised to zero for
+observed assets, because a month with no cross-sectional ranking information
+should not be discarded as if the data were unavailable.
+
+**Incremental-value protocol.** The dashboard compares a fixed six-factor
+baseline (12–1 momentum, reversal, low volatility, value, profitability and
+conservative investment) against the same Ridge specification augmented with
+ROA revision momentum, book-equity revision momentum, 365-day changed-vintage
+count and filing freshness. Both variants share a complete-case asset-date mask
+defined using predictor availability only. Realised forward returns are not
+used to define the prediction mask; they enter only as historical training
+labels after their outcomes have become observable, and as evaluation targets
+after predictions have been generated. Both variants use the same 60-month
+rolling window, 24-month minimum history and Ridge penalty. The report includes
+paired OOS rank IC, the HAC test of the monthly IC difference, pooled
+cross-sectional OOS R-squared and the identical asset-date observation count.
+
+Single-feature ICs are exploratory and use each feature's own available sample;
+their p-values are adjusted together with Benjamini–Hochberg. They must not be
+confused with the matched nested model comparison. The nested comparison is
+one predeclared confirmatory test, not a search over hyperparameters.
+
+**Coverage interpretation.** The vintage audit reports asset-period depth,
+multi-vintage share, follow-up vintage count and observed changed-vintage
+events. The observed-change rate divides tracked changes by all supplied
+follow-up vintages, including those whose concepts cannot be compared; it is
+therefore not a true restatement rate. SEC Company Facts is not a complete
+restatement archive, and a provider's as-reported dimensions have their own
+coverage and version semantics. A numeric change is not classified as an
+accounting error, fraud, or material restatement without filing-form and
+document-level evidence.
+
+**Current limitation.** ROA revisions are computed from the provider's supplied
+operating-income and asset values. Provider field definitions must be verified
+for fiscal-period comparability (including quarterly versus year-to-date
+presentation), currency/scale consistency, and amendment treatment before
+real-data results are interpreted. Synthetic revision histories validate
+software timing and model plumbing only; they do not establish market alpha.
