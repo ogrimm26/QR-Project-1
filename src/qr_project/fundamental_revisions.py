@@ -73,6 +73,8 @@ def _vintage_comparisons(filings: pd.DataFrame) -> pd.DataFrame:
                     "fiscal_period_end": period_end,
                     "available_date": row.available_date,
                     "previous_available_date": previous.available_date,
+                    "previous_accepted_at": getattr(previous, "accepted_at", None),
+                    "accepted_at": getattr(row, "accepted_at", None),
                     "roa_before": previous_roa,
                     "roa_after": current_roa,
                     "book_equity_before": previous_book,
@@ -94,7 +96,8 @@ def _vintage_comparisons(filings: pd.DataFrame) -> pd.DataFrame:
             previous = row
     return pd.DataFrame(comparisons, columns=[
         "asset", "fiscal_period_end", "previous_available_date",
-        "available_date", "roa_before", "roa_after",
+        "available_date", "previous_accepted_at", "accepted_at",
+        "roa_before", "roa_after",
         "book_equity_before", "book_equity_after", "roa_revision",
         "book_equity_revision", "roa_comparable", "book_equity_comparable",
         "is_changed_event", "previous_form", "form",
