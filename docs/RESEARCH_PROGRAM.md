@@ -222,8 +222,8 @@ Do not select the best of dozens of variants and then report its unadjusted t-st
 - [x] Add filing-to-filing change, acceleration, and revision momentum features with vintage-depth coverage diagnostics.
 - [x] Add a matched-sample, strictly walk-forward baseline-versus-revision model comparison.
 - [ ] Add signal age and decay profiles.
-- [ ] Add a filing-event study around first public availability.
-- [ ] Separate original reports, amendments, and restatements in the audit output.
+- [x] Add a conservative filing-availability event study using the first month-end strictly after publication, leave-one-out peer returns, overlapping-horizon HAC and BH adjustment.
+- [x] Separate first publications, amendment-form changes and other observed vintage changes in the audit output. Full restatement classification remains provider/document limited.
 
 ### Phase C — Conditional factor risk
 
@@ -438,3 +438,18 @@ for fiscal-period comparability (including quarterly versus year-to-date
 presentation), currency/scale consistency, and amendment treatment before
 real-data results are interpreted. Synthetic revision histories validate
 software timing and model plumbing only; they do not establish market alpha.
+
+
+**Filing-availability event study.** The dashboard now maps first publications
+and observed changed-vintage events to the first month-end strictly after the
+conservative public-availability date. It measures 1-, 3- and 6-month returns
+against an equal-weight peer benchmark excluding the event security. Multiple
+filings for the same security, formation month and event type share one
+asset-month return observation while retaining the number of underlying
+filings. The 3- and 6-month windows overlap, so HAC lags are at least horizon
+minus one; p-values across event type and horizon are adjusted as one BH family.
+This is a descriptive timing study, not a causal announcement test. First
+publications are not analyst-consensus earnings surprises, and overlapping
+events may share return windows. The event study deliberately discards the
+partial month between filing availability and the next month-end rather than
+assuming the filing was public before that month's close.
