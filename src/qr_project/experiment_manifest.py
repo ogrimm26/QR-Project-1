@@ -119,6 +119,24 @@ def build_research_manifest(
     }
 
 
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        return _json_safe(value.item())
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    if value is pd.NA or value is pd.NaT:
+        return None
+    return value
+
+
 def manifest_to_json(manifest: dict[str, Any]) -> str:
-    """Serialize a manifest deterministically for download and version control."""
-    return json.dumps(manifest, indent=2, sort_keys=True, default=str) + "\n"
+    """Serialize a standards-compliant manifest deterministically."""
+    return json.dumps(
+        _json_safe(manifest), indent=2, sort_keys=True, allow_nan=False, default=str
+    ) + "\n"
