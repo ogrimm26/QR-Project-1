@@ -111,6 +111,7 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/fundamental_revisions.py` — point-in-time vintage-to-vintage revision momentum, acceleration, freshness and vintage-depth coverage
 - `src/qr_project/revision_study.py` — matched-sample, strictly walk-forward incremental-value tests
 - `src/qr_project/filing_event_study.py` — conservative post-availability event timing and peer-adjusted returns
+- `src/qr_project/experiment_manifest.py` — input-panel SHA-256 fingerprints and JSON experiment manifests
 - `src/qr_project/sec_edgar.py` — SEC company-facts and market-price adapter
 - `src/qr_project/sharadar.py` — Sharadar filings, prices, delisting events and S&P 500 membership
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
