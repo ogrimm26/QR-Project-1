@@ -90,7 +90,11 @@ def _drift_aware_turnover(
 
 
 def backtest(
-    returns: pd.DataFrame, weights: pd.DataFrame, cost_bps: float = 10.0
+    returns: pd.DataFrame,
+    weights: pd.DataFrame,
+    cost_bps: float = 10.0,
+    *,
+    exposure: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Apply prior-period weights and deduct costs from one-way traded notional.
 
@@ -98,6 +102,9 @@ def backtest(
     shifted one period so rebalance costs are charged alongside the returns
     earned by the newly formed holdings. Initial deployment is charged in
     the first holding period, not before those holdings earn returns.
+
+    Optional exposure scales normalized long-only weights between zero and
+    one; residual capital is held as cash and included in turnover.
 
     Turnover is measured against post-return, drifted holdings, rather than
     the previous target weights. Drift is scaled by post-cost NAV, so each
@@ -114,6 +121,17 @@ def backtest(
     target = weights.clip(lower=0.0).fillna(0.0)
     total = target.sum(axis=1).replace(0.0, float("nan"))
     target = target.div(total, axis=0).fillna(0.0)
+    if exposure is None:
+        target_exposure = pd.Series(1.0, index=weights.index)
+    else:
+        if not exposure.index.equals(weights.index):
+            raise ValueError("exposure must have the same index as weights")
+        target_exposure = exposure.replace([np.inf, -np.inf], np.nan)
+        if target_exposure.isna().any() or (
+            (target_exposure < 0.0) | (target_exposure > 1.0)
+        ).any():
+            raise ValueError("exposure must be finite and lie in [0, 1]")
+    target = target.mul(target_exposure, axis=0)
     held = target.shift(1).fillna(0.0)
     missing_held_returns = held.gt(0.0) & ~np.isfinite(returns)
     if missing_held_returns.any().any():
