@@ -75,9 +75,12 @@ def evaluate_revision_incremental_value(
     only used as historical training labels once their dates precede t, and as
     evaluation outcomes after forecasts have been generated.
 
-    Returns (model_summary, feature_summary, monthly_diagnostics, predictions).
-    The confirmatory model comparison is one predeclared nested test; individual
-    revision-feature ICs are exploratory and receive one BH correction.
+    diagnostic_features may include sparse features excluded from the nested
+    model (for example acceleration and days since last revision). Each
+    diagnostic uses its own available sample. Returns (model_summary,
+    feature_summary, monthly_diagnostics, predictions). The confirmatory model
+    comparison is one predeclared nested test; diagnostic ICs receive one BH
+    correction across the supplied diagnostic family.
     """
     _validate_panels(baseline_features, revision_features, forward_returns)
     diagnostic_features = (
