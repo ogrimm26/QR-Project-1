@@ -1000,8 +1000,8 @@ with tab_multi:
         "that excludes the event security. This is descriptive event timing, "
         "not a causal announcement effect; first observed vintages are not "
         "consensus earnings surprises and may not be the issuer's first-ever "
-        "filing when provider history is incomplete. Overlapping windows are "
-        "and the event-type × horizon p-value family receives BH correction."
+        "filing when provider history is incomplete. The 3- and 6-month windows "
+        "overlap, and the event-type × horizon p-value family receives BH correction."
     )
     if filing_event_summary.empty:
         st.info("No filing events have a complete post-availability return window in the selected sample.")
