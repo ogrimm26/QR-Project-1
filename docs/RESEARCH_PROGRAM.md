@@ -154,7 +154,7 @@ Relevant work:
 - [x] Test future-perturbation invariance and reject non-contiguous monthly calendars before row-shift horizon construction.
 - [ ] Extend the regime comparison across subperiods and point-in-time universes; current results are a first diagnostic, not a selected trading rule.
 
-The risk states are estimated from an equal-weighted return proxy for the point-in-time eligible universe. Smooth scalers are clipped to [0.25, 1.0] and never increase leverage. The binary comparator halves exposure when trailing annualised volatility exceeds 10% or trailing drawdown is below -10%; thresholds are predeclared and not tuned on the sample.
+The risk states are estimated from an equal-weighted return proxy for the point-in-time eligible universe. The inverse-volatility overlay targets this market proxy, not the realised volatility of the strategy portfolio. Smooth scalers are clipped to [0.25, 1.0] and never increase leverage. The binary comparator halves exposure when trailing annualised volatility exceeds 10% or trailing drawdown is below -10%; thresholds are predeclared and not tuned on the sample.
 
 **Recent motivation:** Bianchi, De Polis, and Petrella (2026), [“Time-Varying Skewness and Momentum Crashes”](https://doi.org/10.1093/rapstu/raag010), *The Review of Asset Pricing Studies*, studies conditional volatility and skewness as predictors of momentum crashes. QR1 uses this as motivation for a lagged market-skewness state, not as a direct replication or performance benchmark.
 
