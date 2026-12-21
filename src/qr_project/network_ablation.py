@@ -19,10 +19,15 @@ ALL_NETWORK_FEATURES = {
 
 NETWORK_FEATURES = {
     "Directed lead-lag peer momentum": "peer_momentum",
+    "Network in-strength": "network_in_strength",
     "Symmetric correlation peer momentum": "peer_momentum_symmetric",
     "Neutralised peer momentum": "peer_momentum_neutralized",
     "Degree-matched placebo": "peer_momentum_placebo",
 }
+COMBINED_NETWORK_FEATURES = [
+    "peer_momentum",
+    "network_in_strength",
+]
 
 
 def walk_forward_network_ablation(
@@ -69,9 +74,17 @@ def walk_forward_network_ablation(
 
     target = forward_returns.where(common)
     variants = {"Baseline": baseline_names}
-    variants.update({label: baseline_names + [feature] for label, feature in NETWORK_FEATURES.items()})
+    variants.update({
+        label: baseline_names + [feature]
+        for label, feature in NETWORK_FEATURES.items()
+    })
+    variants["Directed peer momentum + in-strength"] = (
+        baseline_names + COMBINED_NETWORK_FEATURES
+    )
     predictions: dict[str, pd.DataFrame] = {}
-    rows = []
+    monthly_ics: dict[str, pd.Series] = {}
+    rows: dict[str, dict[str, float | int | str]] = {}
+    r_squared: dict[str, float] = {}
 
     for label, feature_names in variants.items():
         features = {name: standardized[name].where(common) for name in feature_names}
@@ -81,9 +94,10 @@ def walk_forward_network_ablation(
         )
         score = model_predictions["Ridge"].where(common)
         predictions[label] = score
-        ic = information_coefficients(score, target)["Rank IC"].dropna()
+        ic = information_coefficients(score, target)["Rank IC"]
+        monthly_ics[label] = ic
         try:
-            inference = hac_mean_test(ic) if len(ic) >= 5 else pd.Series(dtype=float)
+            inference = hac_mean_test(ic.dropna()) if ic.notna().sum() >= 5 else pd.Series(dtype=float)
         except ValueError:
             inference = pd.Series(dtype=float)
         weights = long_short_weights(score, quantile=quantile, gross_exposure=2.0)
@@ -93,19 +107,61 @@ def walk_forward_network_ablation(
         active = weights.abs().sum(axis=1) > 0
         net = portfolio["net_return"].where(active).dropna()
         stats = performance_summary(net) if len(net) >= 2 else pd.Series(dtype=float)
-        rows.append({
+        r_squared[label] = cross_sectional_oos_r2(score, target)
+        rows[label] = {
             "Variant": label,
-            "Mean rank IC": float(ic.mean()) if len(ic) else np.nan,
+            "Mean rank IC": float(ic.mean()),
             "IC HAC t-stat": float(inference.get("t_stat", np.nan)),
             "IC HAC p-value": float(inference.get("p_value", np.nan)),
-            "OOS R²": cross_sectional_oos_r2(score, target),
+            "OOS R²": r_squared[label],
             "Net CAGR": float(stats.get("CAGR", np.nan)),
             "Net Sharpe": float(stats.get("Sharpe Ratio", np.nan)),
             "Max drawdown": float(stats.get("Maximum Drawdown", np.nan)),
             "Mean one-way turnover": float(portfolio.loc[active, "turnover"].mean()) if active.any() else np.nan,
-            "Forecast months": int(ic.size),
+            "Forecast months": int(ic.notna().sum()),
             "Portfolio months": int(net.size),
             "Common target observations": int(common.sum().sum()),
-        })
+        }
 
-    return predictions, pd.DataFrame(rows).set_index("Variant")
+    baseline_ic = monthly_ics["Baseline"]
+    incremental_p_values = []
+    incremental_labels = []
+    for label, row in rows.items():
+        if label == "Baseline":
+            row["Incremental mean rank IC"] = 0.0
+            row["Incremental IC HAC t-stat"] = np.nan
+            row["Incremental IC HAC p-value"] = np.nan
+            row["Incremental IC q-value"] = np.nan
+            row["Incremental OOS R²"] = 0.0
+            continue
+        paired_delta = monthly_ics[label].sub(baseline_ic).dropna()
+        try:
+            delta_test = hac_mean_test(paired_delta) if len(paired_delta) >= 5 else pd.Series(dtype=float)
+        except ValueError:
+            delta_test = pd.Series(dtype=float)
+        row["Incremental mean rank IC"] = float(paired_delta.mean()) if len(paired_delta) else np.nan
+        row["Incremental IC HAC t-stat"] = float(delta_test.get("t_stat", np.nan))
+        row["Incremental IC HAC p-value"] = float(delta_test.get("p_value", np.nan))
+        row["Incremental IC q-value"] = np.nan
+        row["Incremental OOS R²"] = r_squared[label] - r_squared["Baseline"]
+        incremental_labels.append(label)
+        incremental_p_values.append(row["Incremental IC HAC p-value"])
+
+    finite = [
+        (index, value) for index, value in enumerate(incremental_p_values)
+        if np.isfinite(value)
+    ]
+    if finite:
+        ordered = sorted(finite, key=lambda item: item[1])
+        running = 1.0
+        adjusted = {}
+        count = len(ordered)
+        for rank in range(count, 0, -1):
+            original_index, p_value = ordered[rank - 1]
+            running = min(running, p_value * count / rank)
+            adjusted[original_index] = min(running, 1.0)
+        for index, label in enumerate(incremental_labels):
+            rows[label]["Incremental IC q-value"] = adjusted.get(index, np.nan)
+
+    summary = pd.DataFrame(list(rows.values())).set_index("Variant")
+    return predictions, summary
