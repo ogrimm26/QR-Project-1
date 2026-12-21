@@ -208,6 +208,40 @@ def test_network_structure_diagnostics_are_point_in_time():
     )
 
 
+def test_network_builder_can_return_structure_diagnostics_in_same_pass():
+    rng = np.random.default_rng(71)
+    dates = pd.date_range("2015-01-31", periods=45, freq="ME")
+    assets = [f"A{i}" for i in range(10)]
+    returns = pd.DataFrame(
+        rng.normal(size=(45, 10)), index=dates, columns=assets
+    )
+    momentum = pd.DataFrame(
+        rng.normal(size=(45, 10)), index=dates, columns=assets
+    )
+    options = {
+        "window": 18, "n_neighbors": 3, "min_observations": 12,
+        "min_correlation": 0.0, "placebo_repeats": 2,
+    }
+
+    features = build_network_characteristics(returns, momentum, **options)
+    with_diagnostics, summary, asset_panel = build_network_characteristics(
+        returns, momentum, return_diagnostics=True, **options
+    )
+    standalone_summary, standalone_assets = build_network_structure_diagnostics(
+        returns,
+        window=18,
+        n_neighbors=3,
+        min_observations=12,
+        min_correlation=0.0,
+    )
+
+    assert set(with_diagnostics) == set(features)
+    for name in features:
+        pd.testing.assert_frame_equal(with_diagnostics[name], features[name])
+    pd.testing.assert_frame_equal(summary, standalone_summary)
+    pd.testing.assert_frame_equal(asset_panel, standalone_assets)
+
+
 def test_network_rejects_invalid_false_discovery_rate():
     dates = pd.date_range("2020-01-31", periods=30, freq="ME")
     frame = pd.DataFrame(np.random.default_rng(1).normal(size=(30, 8)), index=dates)
