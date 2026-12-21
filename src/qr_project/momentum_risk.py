@@ -200,27 +200,31 @@ def evaluate_momentum_risk_overlays(
             scalers[name].fillna(0.0)
         )
 
+    active_dates = base_weights.index[base_weights.sum(axis=1) > 0.0]
+    if active_dates.empty:
+        raise ValueError("no eligible momentum portfolios are available")
+    sample_start = active_dates[0]
+
     net_returns = {}
     turnover = {}
     rows = []
     baseline_net = None
-    active = (
-        (base_weights.shift(1).fillna(0.0).sum(axis=1) > 0.0)
-        | (base_weights.sum(axis=1) > 0.0)
-    )
     for label, exposure in strategy_exposures.items():
         result = backtest(
             returns, base_weights, cost_bps=cost_bps, exposure=exposure
         )
-        net = result["net_return"].where(active).dropna()
+        # Retain zero-return cash months after the first active formation date;
+        # dropping them would compress the monthly calendar in performance/HAC.
+        net = result["net_return"].loc[sample_start:]
         net_returns[label] = net
-        turnover[label] = result["turnover"].where(active)
+        turnover[label] = result["turnover"].loc[sample_start:]
+        gross_exposure = base_weights.sum(axis=1).mul(exposure).loc[sample_start:]
         metrics = _net_metrics(net)
         rows.append({
             "Strategy": label,
             **metrics,
             "Mean one-way turnover": float(turnover[label].mean()),
-            "Mean gross exposure": float(exposure.where(active).mean()),
+            "Mean gross exposure": float(gross_exposure.mean()),
         })
         if label == "Static momentum":
             baseline_net = net
