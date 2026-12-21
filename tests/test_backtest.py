@@ -327,7 +327,7 @@ def test_backtest_exposure_scaler_holds_residual_cash():
         index=dates,
         columns=weights.columns,
     )
-    exposure = pd.Series([0.5, 0.5, 0.25], index=dates)
+    exposure = pd.Series([0.5, 0.25, 0.25], index=dates)
 
     result = backtest(returns, weights, cost_bps=0.0, exposure=exposure)
 
