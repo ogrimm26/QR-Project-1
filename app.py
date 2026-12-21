@@ -1677,9 +1677,10 @@ with tab_risk:
     with risk_right:
         st.dataframe(
             momentum_risk_regimes.style.format({
-                "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
-                "Max drawdown": "{:.2%}", "Worst month": "{:.2%}",
-                "CVaR 5%": "{:.2%}", "Mean prior dispersion": "{:.2%}",
+                "Mean monthly net return": "{:.2%}",
+                "Monthly volatility": "{:.2%}",
+                "Worst month": "{:.2%}", "CVaR 5%": "{:.2%}",
+                "Mean prior dispersion": "{:.2%}",
             }),
             use_container_width=True,
         )
