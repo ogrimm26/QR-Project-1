@@ -417,7 +417,11 @@ one predeclared confirmatory test, not a search over hyperparameters.
 
 **Coverage interpretation.** The vintage audit reports asset-period depth,
 multi-vintage share, follow-up vintage count and observed changed-vintage
-events. The observed-change rate divides tracked changes by all supplied
+events. An accession-linked event ledger retains prior/current availability
+dates, ROA and book-equity values, filing forms and accession identifiers.
+Where SEC form metadata exists, changed events are split between amendment
+forms and other forms; this is a document-type diagnostic, not proof that an
+amendment is a material restatement. The observed-change rate divides tracked changes by all supplied
 follow-up vintages, including those whose concepts cannot be compared; it is
 therefore not a true restatement rate. SEC Company Facts is not a complete
 restatement archive, and a provider's as-reported dimensions have their own
