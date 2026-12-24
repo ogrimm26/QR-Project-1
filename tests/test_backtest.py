@@ -314,3 +314,35 @@ def test_forward_aligned_long_short_rejects_missing_return_on_current_holding():
 
     with pytest.raises(ValueError, match="missing forward return for held asset B"):
         backtest_forward_aligned_long_short(forward, weights)
+
+
+
+def test_backtest_exposure_scaler_holds_residual_cash():
+    dates = pd.date_range("2020-01-31", periods=3, freq="ME")
+    weights = pd.DataFrame(
+        [[0.5, 0.5]] * 3, index=dates, columns=["A", "B"]
+    )
+    returns = pd.DataFrame(
+        [[0.0, 0.0], [0.2, 0.2], [0.3, 0.3]],
+        index=dates,
+        columns=weights.columns,
+    )
+    exposure = pd.Series([0.5, 0.25, 0.25], index=dates)
+
+    result = backtest(returns, weights, cost_bps=0.0, exposure=exposure)
+
+    assert result.loc[dates[1], "gross_return"] == pytest.approx(0.10)
+    assert result.loc[dates[2], "gross_return"] == pytest.approx(0.075)
+    assert result.loc[dates[1], "turnover"] == pytest.approx(0.5)
+    assert result.loc[dates[2], "turnover"] > 0.0
+
+
+def test_backtest_rejects_invalid_exposure_scalers():
+    dates = pd.date_range("2020-01-31", periods=2, freq="ME")
+    weights = pd.DataFrame([[1.0], [1.0]], index=dates, columns=["A"])
+    returns = pd.DataFrame([[0.0], [0.1]], index=dates, columns=["A"])
+    with pytest.raises(ValueError, match="lie in"):
+        backtest(
+            returns, weights,
+            exposure=pd.Series([1.0, 1.1], index=dates),
+        )

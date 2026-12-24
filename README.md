@@ -91,14 +91,14 @@ Important conventions:
 - **Fama–MacBeth:** estimate cross-sectional slopes in each training month and average them over the rolling training window.
 - **Cross-sectional OOS R²:** pooled forecast-error improvement relative to a date-specific cross-sectional-mean benchmark.
 - **IC / rank IC:** cross-sectional Pearson / Spearman correlation between the formation signal and next-month returns.
-- **HAC inference:** Newey–West standard errors for the time-series mean of monthly rank IC.
+- **HAC inference:** Newey–West standard errors with calendar-month lag matching; missing IC months are not compressed into adjacent observations. See [TEMPORAL_HAC_METHODOLOGY.md](docs/TEMPORAL_HAC_METHODOLOGY.md).
 - **Multiplicity:** the predeclared hypothesis suite reports Benjamini–Hochberg adjusted q-values. The threshold is q = 10%; a supported classification also requires at least 24 usable months and the predeclared effect direction. “Not supported” is not proof that a mechanism is false.
 
 See [HYPOTHESIS_CATALOG.md](docs/HYPOTHESIS_CATALOG.md) for definitions, nulls, competing explanations and interpretation limits, and [RESEARCH_PROGRAM.md](docs/RESEARCH_PROGRAM.md) for the broader programme.
 
 ## Portfolio accounting and costs
 
-The backtest uses formation weights at month (t) to earn the return from (t) to (t+1). Turnover is one-way traded notional: half the L1 change from post-return drifted holdings to the next target. Drift uses post-cost NAV, so transaction costs affect subsequent weights. Long-only turnover includes the cash leg; dollar-neutral long–short turnover is measured on signed risky positions. Initial deployment is charged from zero holdings.
+The backtest uses formation weights at month (t) to earn the return from (t) to (t+1). An optional long-only exposure multiplier scales normalized risky weights and holds the residual in cash; the cash leg is included in turnover. Turnover is one-way traded notional: half the L1 change from post-return drifted holdings to the next target. Drift uses post-cost NAV, so transaction costs affect subsequent weights. Dollar-neutral long–short turnover is measured on signed risky positions. Initial deployment is charged from zero holdings.
 
 The current proportional cost model does **not** model cash yield, financing, stock-borrow fees, margin constraints, market impact or capacity. Long–short results are therefore research diagnostics, not a complete execution simulation.
 
@@ -117,8 +117,9 @@ The current proportional cost model does **not** model cash yield, financing, st
 - `src/qr_project/multifactor.py` — walk-forward Ridge, Elastic Net and Fama–MacBeth forecasts
 - `src/qr_project/network.py` — directed lead–lag and symmetric correlation network features
 - `src/qr_project/network_sensitivity.py` — predeclared one-at-a-time graph parameter sensitivity
+- `src/qr_project/momentum_risk.py` — lagged market risk states and momentum crash exposure overlays
 - `src/qr_project/hypotheses.py` — predeclared hypothesis suite, HAC inference and FDR adjustment
-- `src/qr_project/backtest.py` — portfolio construction, drift-aware turnover and transaction costs
+- `src/qr_project/backtest.py` — portfolio construction, cash-aware exposure scaling, drift-aware turnover and transaction costs
 - `src/qr_project/research.py` — IC, quantile portfolios and inference
 - `docs/` — hypothesis definitions, deep dives, research programme and data notes
 - `tests/` — unit, timing, integrity and invariant tests

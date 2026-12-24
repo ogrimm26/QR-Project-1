@@ -24,6 +24,10 @@ from qr_project.multifactor import (
 )
 from qr_project.network import build_network_characteristics
 from qr_project.network_sensitivity import evaluate_network_parameter_sensitivity
+from qr_project.momentum_risk import (
+    build_momentum_risk_states,
+    evaluate_momentum_risk_overlays,
+)
 from qr_project.network_ablation import walk_forward_network_ablation
 from qr_project.market_friction import build_monthly_adv, run_market_friction_hypotheses
 from qr_project.robustness import evaluate_robustness_hypotheses
@@ -329,6 +333,19 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         quantile=quantile,
         cost_bps=cost_bps,
     )
+    momentum_risk_states = build_momentum_risk_states(network_returns)
+    (
+        momentum_risk_summary,
+        momentum_risk_regimes,
+        momentum_risk_monthly,
+    ) = evaluate_momentum_risk_overlays(
+        signal,
+        returns,
+        momentum_risk_states,
+        quantile=quantile,
+        cost_bps=cost_bps,
+        eligible=universe_mask,
+    )
     if universe_mask is not None:
         raw_characteristics = {
             name: frame.where(universe_mask)
@@ -449,6 +466,8 @@ def run_research(n_assets, years, lookback, skip, quantile, cost_bps, seed, data
         temporal_summary, temporal_diagnostics,
         network_structure_summary, network_asset_diagnostics,
         network_sensitivity_summary,
+        momentum_risk_states, momentum_risk_summary,
+        momentum_risk_regimes, momentum_risk_monthly,
         realised, market_cap_panel, industry_panel,
     )
 
@@ -529,6 +548,8 @@ def _cached_revision_research(
     temporal_summary, temporal_diagnostics,
     network_structure_summary, network_asset_diagnostics,
     network_sensitivity_summary,
+    momentum_risk_states, momentum_risk_summary,
+    momentum_risk_regimes, momentum_risk_monthly,
     realised, market_cap_panel, industry_panel,
 ) = run_research(n_assets, years, lookback, skip, quantile, cost_bps, int(seed), data_source, tickers_text, sec_user_agent, sharadar_api_key, use_sp500_universe, use_common_stock_sample, broad_universe_size)
 
@@ -1603,6 +1624,98 @@ with tab_hypothesis:
     )
 
 with tab_risk:
+    st.subheader("Lagged market risk states")
+    st.caption(
+        "Each state at month t uses only returns through t-1. The market proxy "
+        "is the equal-weighted return of the point-in-time eligible universe."
+    )
+    state_left, state_right = st.columns(2)
+    with state_left:
+        fig = px.line(
+            momentum_risk_states["market_volatility"],
+            title="Trailing 12-month annualised market volatility",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+        fig = px.line(
+            momentum_risk_states["market_drawdown"],
+            title="Trailing 12-month market drawdown",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+    with state_right:
+        fig = px.line(
+            momentum_risk_states["cross_sectional_dispersion"],
+            title="Trailing cross-sectional return dispersion",
+        )
+        fig.update_layout(yaxis_tickformat=".0%")
+        st.plotly_chart(fig, use_container_width=True)
+        fig = px.line(
+            momentum_risk_states["market_skewness"],
+            title="Trailing 36-month market-return skewness",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Momentum exposure overlays")
+    st.caption(
+        "Static momentum is compared with market-proxy inverse-volatility, "
+        "drawdown/volatility, and negative-skew/volatility de-risking. The "
+        "inverse-volatility scaler targets the equal-weighted market proxy, not "
+        "the strategy's realised volatility. Scalers are capped at 1.0, so "
+        "these overlays reduce exposure but never lever up. Paired net-return "
+        "differences use HAC inference; q-values adjust the four overlay tests."
+    )
+    risk_left, risk_right = st.columns([1.4, 1])
+    with risk_left:
+        fig = px.bar(
+            momentum_risk_summary.reset_index(),
+            x="Strategy",
+            y="Net Sharpe",
+            title="Net Sharpe by momentum risk overlay",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+    with risk_right:
+        st.dataframe(
+            momentum_risk_regimes.style.format({
+                "Mean monthly net return": "{:.2%}",
+                "Monthly volatility": "{:.2%}",
+                "Worst month": "{:.2%}", "CVaR 5%": "{:.2%}",
+                "Mean prior dispersion": "{:.2%}",
+            }),
+            use_container_width=True,
+        )
+    st.dataframe(
+        momentum_risk_summary.style.format({
+            "Net CAGR": "{:.2%}", "Net Sharpe": "{:.2f}",
+            "Max drawdown": "{:.2%}", "Worst month": "{:.2%}",
+            "CVaR 5%": "{:.2%}", "Mean one-way turnover": "{:.1%}",
+            "Mean gross exposure": "{:.2f}",
+            "Incremental mean net return": "{:+.3%}",
+            "Incremental HAC t-stat": "{:.2f}",
+            "Incremental HAC p-value": "{:.3f}",
+            "Incremental HAC q-value": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
+    st.download_button(
+        "Download momentum risk overlay results",
+        data=momentum_risk_summary.to_csv().encode("utf-8"),
+        file_name="momentum_risk_overlays.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download lagged market risk states",
+        data=momentum_risk_states.to_csv().encode("utf-8"),
+        file_name="momentum_risk_states.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download monthly risk overlay returns",
+        data=momentum_risk_monthly.to_csv().encode("utf-8"),
+        file_name="momentum_risk_overlay_returns.csv",
+        mime="text/csv",
+    )
+
     left, right = st.columns(2)
     with left:
         sharpe = rolling_sharpe(momentum, window=12)

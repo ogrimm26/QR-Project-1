@@ -145,13 +145,18 @@ Relevant work:
 
 **H12 — Regime interactions are more stable than hard switches.** Smooth exposure scaling may outperform binary on/off rules out of sample.
 
-### Experiments
+### Experiments — first implementation
 
-- Estimate rolling factor returns and state variables.
-- Compare static exposure, inverse-volatility scaling, and conditional mean/variance forecasts.
-- Report crisis-period drawdowns, worst months, turnover, and net results.
-- Use only state information observable at the portfolio formation date.
-- Test stability across subperiods and universes.
+- [x] Estimate lagged market drawdown, annualised realised volatility, cross-sectional return dispersion, and market-return skewness.
+- [x] Compare static momentum, inverse-volatility scaling, smooth drawdown/volatility scaling, negative-skew/volatility scaling, and a predeclared binary drawdown/volatility rule.
+- [x] Report net CAGR, Sharpe, maximum drawdown, worst month, 5% CVaR, turnover, gross exposure, and paired HAC inference with BH q-values across overlays.
+- [x] Split static momentum outcomes into high/low cross-sectional-dispersion regimes using a threshold estimated only from prior dispersion observations.
+- [x] Test future-perturbation invariance and reject non-contiguous monthly calendars before row-shift horizon construction.
+- [ ] Extend the regime comparison across subperiods and point-in-time universes; current results are a first diagnostic, not a selected trading rule.
+
+The overlays are applied to QR1's existing long-only top-quantile momentum sleeve, not a classic long-short winner-minus-loser factor; momentum-crash results in the literature therefore do not transfer directly. The high/low dispersion table reports conditional monthly mean, monthly volatility, worst month, and 5% CVaR; it does not annualise intermittent regime observations. The risk states are estimated from an equal-weighted return proxy for the point-in-time eligible universe. The inverse-volatility overlay targets this market proxy, not the realised volatility of the strategy portfolio. The long-only backtest applies exposure multipliers to normalized weights and holds residual capital as cash, including the cash leg in turnover. Smooth scalers are clipped to [0.25, 1.0] and never increase leverage. The binary comparator halves exposure when trailing annualised volatility exceeds 10% or trailing drawdown is below -10%; thresholds are predeclared and not tuned on the sample.
+
+**Recent motivation:** Bianchi, De Polis, and Petrella (2026), [“Time-Varying Skewness and Momentum Crashes”](https://doi.org/10.1093/rapstu/raag010), *The Review of Asset Pricing Studies*, studies conditional volatility and skewness as predictors of momentum crashes. QR1 uses this as motivation for a lagged market-skewness state, not as a direct replication or performance benchmark.
 
 ## Research track 4 — Factor redundancy, crowding, and effective breadth
 
